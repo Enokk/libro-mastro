@@ -1,0 +1,16 @@
+# Gradle e build
+.gradle/
+build/
+local.properties
+
+# Kotlin
+.kotlin/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+
+# Chiave di firma: mai nel repository
+firma/
+*.jks
+*.keystore

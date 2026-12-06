@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="sfondo" x1="0.3" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#F65F60"/>
+      <stop offset="1" stop-color="#E5354D"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Sfondo -->
+  <circle cx="256" cy="256" r="256" fill="url(#sfondo)"/>
+
+  <!-- Libro e lettera ingranditi di 6/5 rispetto al cerchio (equivale a ridurre il raggio di 1/6) -->
+  <g transform="translate(256 256) scale(1.2) translate(-256 -256)">
+
+  <!-- Libro aperto -->
+  <path fill="#FDF1EE" d="
+    M 256 196
+    C 246 176 222 152 186 151
+    C 156 150 130 152 117 158
+    Q 106 164 106 180
+    L 106 350
+    Q 106 362 118 364
+    C 140 358 160 356 176 357
+    C 212 359 240 372 256 393
+    C 272 372 300 359 336 357
+    C 352 356 372 358 394 364
+    Q 406 362 406 350
+    L 406 180
+    Q 406 164 395 158
+    C 382 152 356 150 326 151
+    C 290 152 266 176 256 196
+    Z"/>
+
+  <!-- Lettera M -->
+  <g fill="#EC4558">
+    <!-- V centrale ad ali larghe -->
+    <path d="
+      M 160 203
+      C 200 213 237 247 256 293
+      C 275 247 312 213 352 203
+      C 316 219 281 262 256 337
+      C 231 262 196 219 160 203
+      Z"/>
+    <!-- Gambe -->
+    <path d="M 216 240 L 214 248 C 208 274 196 300 171 319 C 194 306 209 289 219 264 L 223 254 Z"/>
+    <path d="M 296 240 L 298 248 C 304 274 316 300 341 319 C 318 306 303 289 293 264 L 289 254 Z"/>
+    <!-- Riga centrale -->
+    <path d="M 256 212 L 258.5 298 L 253.5 298 Z"/>
+  </g>
+
+  </g>
+</svg>
