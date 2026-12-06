@@ -65,9 +65,3 @@ interface CategoryDao {
     suspend fun deleteById(id: Long)
 }
 
-/** Per ora solo inserimento: le altre operazioni arrivano con i movimenti (tappa B4). */
-@Dao
-interface MovementDao {
-    @Insert
-    suspend fun insert(movement: MovementEntity): Long
-}

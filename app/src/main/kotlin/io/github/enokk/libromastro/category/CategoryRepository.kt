@@ -41,6 +41,9 @@ class CategoryRepository(private val db: LibroMastroDatabase) {
     /** RB-CAT-07: il primo colore non ancora usato da un'altra principale dello stesso tipo. */
     suspend fun proposedColor(type: CategoryType): Int = proposeColor(ColorCatalog.ids, dao.mainColors(type))
 
+    /** La categoria salvata con i dati di [draft]: serve a chi l'ha appena creata (SCH-CAT-05). */
+    suspend fun idOf(draft: CategoryDraft): Long? = dao.findIdByName(draft.type, draft.parentId, nameKey(draft.name))
+
     /** Crea ([id] null) o modifica una categoria dopo i controlli di RB-CAT-01…04. */
     suspend fun save(id: Long?, draft: CategoryDraft): SaveCategoryResult = db.withWriteTransaction {
         val name = cleanName(draft.name)

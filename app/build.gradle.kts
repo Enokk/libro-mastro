@@ -26,8 +26,8 @@ android {
         applicationId = "io.github.enokk.libromastro"
         minSdk = 36
         targetSdk = 37
-        versionCode = 4
-        versionName = "0.3.0"
+        versionCode = 5
+        versionName = "0.4.0"
     }
 
     androidResources {
@@ -51,6 +51,12 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.findByName("release")
+        }
+        // Prova di carico (RQ-05): come la versione consegnata, ma con i dati sostituibili da adb per
+        // caricare i 10.000 movimenti di prova. Non si consegna mai.
+        create("carico") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
         }
     }
 
@@ -90,6 +96,7 @@ dependencies {
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.kotlinx.serialization.core)
+    implementation(libs.androidx.datastore.preferences)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

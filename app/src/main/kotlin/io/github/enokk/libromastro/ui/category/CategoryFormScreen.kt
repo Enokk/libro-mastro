@@ -61,8 +61,13 @@ private enum class CategoryDialog { DISCARD, DELETE, MOVE_AND_DELETE, PARENT }
 /** SCH-CAT-03 — Nuova / modifica categoria. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CategoryFormScreen(viewModel: CategoryFormViewModel, onClose: () -> Unit) {
-    LaunchedEffect(viewModel.closed) { if (viewModel.closed) onClose() }
+fun CategoryFormScreen(viewModel: CategoryFormViewModel, onClose: () -> Unit, onSaved: (Long) -> Unit = {}) {
+    LaunchedEffect(viewModel.closed) {
+        if (viewModel.closed) {
+            viewModel.savedId?.let(onSaved)
+            onClose()
+        }
+    }
 
     var dialog by rememberSaveable { mutableStateOf<CategoryDialog?>(null) }
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
@@ -145,14 +150,14 @@ fun CategoryFormScreen(viewModel: CategoryFormViewModel, onClose: () -> Unit) {
                         selected = viewModel.type == CategoryType.EXPENSE,
                         onClick = { viewModel.onTypeChange(CategoryType.EXPENSE) },
                         shape = SegmentedButtonDefaults.itemShape(0, 2),
-                        enabled = !viewModel.typeLocked,
+                        enabled = !viewModel.typeLocked && !viewModel.typeFixed,
                         label = { Text(stringResource(R.string.tipo_uscita)) },
                     )
                     SegmentedButton(
                         selected = viewModel.type == CategoryType.INCOME,
                         onClick = { viewModel.onTypeChange(CategoryType.INCOME) },
                         shape = SegmentedButtonDefaults.itemShape(1, 2),
-                        enabled = !viewModel.typeLocked,
+                        enabled = !viewModel.typeLocked && !viewModel.typeFixed,
                         label = { Text(stringResource(R.string.tipo_entrata)) },
                     )
                 }

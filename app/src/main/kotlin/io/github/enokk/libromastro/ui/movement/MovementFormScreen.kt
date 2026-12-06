@@ -1,0 +1,456 @@
+package io.github.enokk.libromastro.ui.movement
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.enokk.libromastro.R
+import io.github.enokk.libromastro.category.Category
+import io.github.enokk.libromastro.category.CategoryNode
+import io.github.enokk.libromastro.data.db.CategoryType
+import io.github.enokk.libromastro.format.formatDate
+import io.github.enokk.libromastro.movement.Suggestion
+import io.github.enokk.libromastro.ui.common.Avatar
+import java.time.LocalDate
+
+private enum class MovementDialog { DISCARD, DELETE, WALLET, DATE }
+
+private const val DAY_MILLIS = 86_400_000L
+
+/** SCH-TRX-03 — Nuova / modifica transazione (uscite ed entrate). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MovementFormScreen(
+    viewModel: MovementFormViewModel,
+    onClose: () -> Unit,
+    /** La transazione salvata, prima di chiudere: la vista la rende visibile. */
+    onSaved: (Long) -> Unit = {},
+    /** "Nuova categoria" in SCH-CAT-05, con il tipo del movimento in corso. */
+    onNewCategory: (CategoryType) -> Unit = {},
+) {
+    LaunchedEffect(viewModel.closed) {
+        if (viewModel.closed) {
+            viewModel.savedId?.let(onSaved)
+            onClose()
+        }
+    }
+
+    var dialog by rememberSaveable { mutableStateOf<MovementDialog?>(null) }
+    var categorySheetOpen by rememberSaveable { mutableStateOf(false) }
+
+    // RB-NAV-04: indietro con modifiche non salvate chiede conferma; senza, chiude subito.
+    val goBack = { if (viewModel.isDirty) dialog = MovementDialog.DISCARD else onClose() }
+    BackHandler(enabled = viewModel.isDirty) { dialog = MovementDialog.DISCARD }
+
+    val readOnly = viewModel.readOnly
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(stringResource(if (viewModel.isNew) R.string.transazione_nuova else R.string.transazione_modifica))
+                },
+                navigationIcon = {
+                    IconButton(onClick = goBack) {
+                        Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.indietro))
+                    }
+                },
+                actions = {
+                    if (!readOnly) {
+                        TextButton(onClick = viewModel::save, enabled = viewModel.loaded) {
+                            Text(stringResource(R.string.salva))
+                        }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        if (!viewModel.loaded) return@Scaffold
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (readOnly) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(12.dp)) {
+                    Text(
+                        stringResource(R.string.transazione_sola_lettura),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    )
+                }
+            }
+
+            // Tipo (D-TRX-04): prima il verso, poi la categoria.
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = viewModel.type == CategoryType.EXPENSE,
+                    onClick = { viewModel.onTypeChange(CategoryType.EXPENSE) },
+                    shape = SegmentedButtonDefaults.itemShape(0, 2),
+                    enabled = !readOnly,
+                    label = { Text(stringResource(R.string.tipo_uscita)) },
+                )
+                SegmentedButton(
+                    selected = viewModel.type == CategoryType.INCOME,
+                    onClick = { viewModel.onTypeChange(CategoryType.INCOME) },
+                    shape = SegmentedButtonDefaults.itemShape(1, 2),
+                    enabled = !readOnly,
+                    label = { Text(stringResource(R.string.tipo_entrata)) },
+                )
+            }
+
+            // Importo (RB-TRX-01): numero grande; in una nuova transazione la tastiera è già aperta.
+            val amountFocus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { if (viewModel.isNew && viewModel.amountText.isEmpty()) amountFocus.requestFocus() }
+            OutlinedTextField(
+                value = viewModel.amountText,
+                onValueChange = viewModel::onAmountChange,
+                label = { Text(stringResource(R.string.campo_importo)) },
+                placeholder = { Text("0,00", style = MaterialTheme.typography.headlineMedium) },
+                suffix = { Text("€", style = MaterialTheme.typography.headlineMedium) },
+                textStyle = MaterialTheme.typography.headlineMedium,
+                isError = viewModel.amountError,
+                supportingText = if (viewModel.amountError) {
+                    { Text(stringResource(R.string.errore_importo)) }
+                } else {
+                    null
+                },
+                singleLine = true,
+                readOnly = readOnly,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth().focusRequester(amountFocus),
+            )
+
+            // Descrizione, con i suggerimenti sotto il campo (RB-TRX-09).
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedTextField(
+                    value = viewModel.description,
+                    onValueChange = viewModel::onDescriptionChange,
+                    label = { Text(stringResource(R.string.campo_descrizione)) },
+                    singleLine = true,
+                    readOnly = readOnly,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (viewModel.suggestions.isNotEmpty()) {
+                    Suggestions(viewModel.suggestions, viewModel::onSuggestionChosen)
+                }
+            }
+
+            PickerField(
+                label = stringResource(R.string.campo_categoria),
+                value = viewModel.categoryName.orEmpty(),
+                error = if (viewModel.categoryError) stringResource(R.string.errore_categoria) else null,
+                enabled = !readOnly,
+                onClick = { categorySheetOpen = true },
+            )
+
+            PickerField(
+                label = stringResource(R.string.campo_portafoglio),
+                value = viewModel.wallet?.name.orEmpty(),
+                error = if (viewModel.walletError) stringResource(R.string.errore_portafoglio) else null,
+                enabled = !readOnly,
+                onClick = { dialog = MovementDialog.WALLET },
+            )
+
+            PickerField(
+                label = stringResource(R.string.campo_data),
+                value = formatDate(viewModel.date),
+                hint = if (viewModel.isFuture) stringResource(R.string.data_futura) else null,
+                enabled = !readOnly,
+                onClick = { dialog = MovementDialog.DATE },
+            )
+
+            OutlinedTextField(
+                value = viewModel.note,
+                onValueChange = viewModel::onNoteChange,
+                label = { Text(stringResource(R.string.campo_nota)) },
+                minLines = 2,
+                readOnly = readOnly,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            if (!viewModel.isNew && !readOnly) {
+                OutlinedButton(
+                    onClick = { dialog = MovementDialog.DELETE },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.cancella)) }
+            }
+        }
+    }
+
+    if (categorySheetOpen) {
+        CategoryPickerSheet(
+            type = viewModel.type,
+            recent = viewModel.recentCategories,
+            tree = viewModel.categoryTree,
+            onChoose = { id ->
+                categorySheetOpen = false
+                viewModel.onCategoryChosen(id)
+            },
+            onNewCategory = {
+                categorySheetOpen = false
+                onNewCategory(viewModel.type)
+            },
+            onDismiss = { categorySheetOpen = false },
+        )
+    }
+
+    val close = { dialog = null }
+    when (dialog) {
+        MovementDialog.DISCARD -> AlertDialog(
+            onDismissRequest = close,
+            title = { Text(stringResource(R.string.scartare_titolo)) },
+            confirmButton = { TextButton(onClick = { close(); onClose() }) { Text(stringResource(R.string.scarta)) } },
+            dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.annulla)) } },
+        )
+        MovementDialog.DELETE -> AlertDialog(
+            onDismissRequest = close,
+            title = { Text(stringResource(R.string.transazione_cancella_titolo)) },
+            text = { Text(stringResource(R.string.cancellazione_definitiva)) },
+            confirmButton = {
+                TextButton(onClick = { close(); viewModel.delete() }) { Text(stringResource(R.string.cancella)) }
+            },
+            dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.annulla)) } },
+        )
+        MovementDialog.WALLET -> WalletPickerDialog(
+            wallets = viewModel.selectableWallets,
+            selectedId = viewModel.walletId,
+            showBalances = false,
+            onChoose = { id -> close(); viewModel.onWalletChosen(id) },
+            onDismiss = close,
+        )
+        MovementDialog.DATE -> {
+            val pickerState = rememberDatePickerState(initialSelectedDateMillis = viewModel.date.toEpochDay() * DAY_MILLIS)
+            DatePickerDialog(
+                onDismissRequest = close,
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            pickerState.selectedDateMillis?.let { viewModel.onDateChange(LocalDate.ofEpochDay(it / DAY_MILLIS)) }
+                            close()
+                        },
+                    ) { Text(stringResource(R.string.ok)) }
+                },
+                dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.annulla)) } },
+            ) { DatePicker(state = pickerState) }
+        }
+        null -> Unit
+    }
+}
+
+/**
+ * Un campo che non si scrive ma apre una scelta. A parlare con i lettori di schermo è lo strato
+ * sopra il campo, che dice etichetta e valore.
+ */
+@Composable
+private fun PickerField(
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    error: String? = null,
+    hint: String? = null,
+) {
+    val message = error ?: hint
+    Box {
+        OutlinedTextField(
+            value = value,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            isError = error != null,
+            supportingText = message?.let { { Text(it) } },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().then(if (enabled) Modifier.clearAndSetSemantics {} else Modifier),
+        )
+        if (enabled) {
+            val description = listOfNotNull("$label: ${value.ifEmpty { "—" }}", message).joinToString(". ")
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .clickable(role = Role.Button, onClick = onClick)
+                    .semantics { contentDescription = description },
+            )
+        }
+    }
+}
+
+/** RB-TRX-09: fino a 5 suggerimenti, "descrizione · categoria" oppure la sola descrizione. */
+@Composable
+private fun Suggestions(suggestions: List<Suggestion>, onChoose: (Suggestion) -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column {
+            suggestions.forEachIndexed { index, suggestion ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text(
+                    text = listOfNotNull(suggestion.description, suggestion.categoryLabel).joinToString(" · "),
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button) { onChoose(suggestion) }
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            }
+        }
+    }
+}
+
+/** SCH-CAT-05 — Scelta della categoria per una transazione. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategoryPickerSheet(
+    type: CategoryType,
+    recent: List<Pair<Category, String>>,
+    tree: List<CategoryNode>,
+    onChoose: (Long) -> Unit,
+    onNewCategory: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        LazyColumn(Modifier.fillMaxWidth()) {
+            if (tree.isEmpty()) {
+                item {
+                    Text(
+                        stringResource(
+                            if (type == CategoryType.EXPENSE) R.string.categorie_vuoto_uscita else R.string.categorie_vuoto_entrata,
+                        ),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                    )
+                }
+            } else {
+                if (recent.isNotEmpty()) {
+                    item { SheetSectionTitle(stringResource(R.string.categorie_usate_di_recente)) }
+                    items(recent, key = { "recente-${it.first.id}" }) { (category, name) ->
+                        CategoryChoiceRow(category, name, indented = false, onClick = { onChoose(category.id) })
+                    }
+                }
+                item { SheetSectionTitle(stringResource(R.string.categorie_tutte)) }
+                tree.forEach { node ->
+                    item(key = "tutte-${node.main.id}") {
+                        CategoryChoiceRow(node.main, node.main.name, indented = false, onClick = { onChoose(node.main.id) })
+                    }
+                    items(node.children, key = { "tutte-${it.id}" }) { child ->
+                        CategoryChoiceRow(child, child.name, indented = true, onClick = { onChoose(child.id) })
+                    }
+                }
+            }
+            item {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button, onClick = onNewCategory)
+                        .heightIn(min = 56.dp)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(painterResource(R.drawable.ic_add), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(
+                        stringResource(R.string.categoria_nuova),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetSectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun CategoryChoiceRow(category: Category, name: String, indented: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 52.dp)
+            .padding(start = if (indented) 44.dp else 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Avatar(category.name, category.icon, category.colorId, size = if (indented) 32.dp else 40.dp)
+        Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}

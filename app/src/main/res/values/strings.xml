@@ -94,4 +94,35 @@
     </plurals>
     <string name="sposta_e_cancella">Sposta e cancella</string>
     <string name="ok">Ok</string>
+
+    <!-- Barra in basso -->
+    <string name="barra_portafoglio">Portafoglio</string>
+
+    <!-- SCH-TRX-01 Vista Portafoglio -->
+    <string name="vista_crea_primo_portafoglio">Crea il tuo primo portafoglio</string>
+    <string name="vista_tutti_archiviati">Tutti i portafogli sono archiviati</string>
+    <string name="vista_vai_ai_portafogli">Vai ai portafogli</string>
+    <string name="vista_nessun_movimento">Nessun movimento. Tocca + per aggiungere il primo</string>
+    <string name="vista_cambia_portafoglio">Cambia portafoglio</string>
+    <string name="scegli_portafoglio_titolo">Scegli il portafoglio</string>
+    <string name="movimento_previsto_il">previsto il %1$s</string>
+
+    <!-- SCH-TRX-03 Nuova / modifica transazione -->
+    <string name="transazione_nuova">Nuova transazione</string>
+    <string name="transazione_modifica">Modifica transazione</string>
+    <string name="transazione_sola_lettura">Il portafoglio è archiviato: riattivalo per modificare</string>
+    <string name="campo_importo">Importo</string>
+    <string name="errore_importo">Inserisci un importo maggiore di zero</string>
+    <string name="campo_descrizione">Descrizione</string>
+    <string name="campo_categoria">Categoria</string>
+    <string name="errore_categoria">Scegli una categoria</string>
+    <string name="campo_portafoglio">Portafoglio</string>
+    <string name="errore_portafoglio">Scegli un portafoglio</string>
+    <string name="campo_data">Data</string>
+    <string name="data_futura">Conterà nel saldo dal giorno indicato</string>
+    <string name="transazione_cancella_titolo">Vuoi cancellare questa transazione?</string>
+
+    <!-- SCH-CAT-05 Scelta della categoria -->
+    <string name="categorie_usate_di_recente">Usate di recente</string>
+    <string name="categorie_tutte">Tutte</string>
 </resources>

@@ -46,7 +46,13 @@ class CategoryFormViewModel(
     private val repository: CategoryRepository,
     private val categoryId: Long?,
     initialType: CategoryType,
+    /** SCH-CAT-03: aperto dalla scelta della categoria di un movimento, il tipo non si cambia. */
+    val typeFixed: Boolean = false,
 ) : ViewModel() {
+
+    /** La categoria appena creata, per chi ha aperto il modulo da SCH-CAT-05. */
+    var savedId by mutableStateOf<Long?>(null)
+        private set
 
     var loaded by mutableStateOf(false)
         private set
@@ -131,7 +137,7 @@ class CategoryFormViewModel(
 
     /** Cambiando il tipo la madre si azzera (SCH-CAT-03). */
     fun onTypeChange(value: CategoryType) {
-        if (typeLocked || value == type) return
+        if (typeLocked || typeFixed || value == type) return
         type = value
         parentId = null
         nameError = null
@@ -175,6 +181,7 @@ class CategoryFormViewModel(
     fun save() = act {
         val result = repository.save(categoryId, draft())
         nameError = result.takeIf { it != SaveCategoryResult.SAVED }
+        if (result == SaveCategoryResult.SAVED && isNew) savedId = repository.idOf(draft())
         result == SaveCategoryResult.SAVED
     }
 

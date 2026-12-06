@@ -127,10 +127,10 @@ class CategoryScreenshotTest {
     private fun editForm(name: String): CategoryFormViewModel = showForm(sampleCategories().first { it.name == name }.id)
 
     @Test
-    fun manage_light() { show { ManageScreen("0.3.0", {}, {}) }; shot("gestione-chiaro") }
+    fun manage_light() { show { ManageScreen("0.4.0", {}, {}) }; shot("gestione-chiaro") }
 
     @Test @Config(qualifiers = DARK)
-    fun manage_dark() { show { ManageScreen("0.3.0", {}, {}) }; shot("gestione-scuro") }
+    fun manage_dark() { show { ManageScreen("0.4.0", {}, {}) }; shot("gestione-scuro") }
 
     @Test
     fun list_empty_light() { showList(emptyList()); shot("categorie-vuoto-chiaro") }

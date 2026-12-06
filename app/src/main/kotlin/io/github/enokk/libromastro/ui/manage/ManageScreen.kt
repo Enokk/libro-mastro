@@ -15,13 +15,20 @@ import androidx.compose.ui.res.stringResource
 import io.github.enokk.libromastro.R
 
 /**
- * SCH-NAV-01 — Gestione. Fino alla tappa B7 è la schermata da cui parte l'app; la voce
- * "Giorno d'inizio del mese" arriva con le viste dei movimenti.
+ * SCH-NAV-01 — Gestione. La voce "Giorno d'inizio del mese" arriva con le intestazioni dei mesi (tappa B7).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ManageScreen(versionName: String, onOpenWallets: () -> Unit, onOpenCategories: () -> Unit) {
-    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.gestione_titolo)) }) }) { padding ->
+fun ManageScreen(
+    versionName: String,
+    onOpenWallets: () -> Unit,
+    onOpenCategories: () -> Unit,
+    bottomBar: @Composable () -> Unit = {},
+) {
+    Scaffold(
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.gestione_titolo)) }) },
+        bottomBar = bottomBar,
+    ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             ListItem(
                 headlineContent = { Text(stringResource(R.string.portafogli_titolo)) },

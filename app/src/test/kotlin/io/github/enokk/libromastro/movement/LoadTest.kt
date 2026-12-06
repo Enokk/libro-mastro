@@ -1,0 +1,113 @@
+package io.github.enokk.libromastro.movement
+
+import android.content.Context
+import androidx.room3.withWriteTransaction
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.enokk.libromastro.category.CategoryDraft
+import io.github.enokk.libromastro.category.CategoryRepository
+import io.github.enokk.libromastro.data.db.CategoryType
+import io.github.enokk.libromastro.data.db.LibroMastroDatabase
+import io.github.enokk.libromastro.data.db.MovementEntity
+import io.github.enokk.libromastro.data.db.MovementType
+import io.github.enokk.libromastro.wallet.WalletDraft
+import io.github.enokk.libromastro.wallet.WalletRepository
+import java.io.File
+import java.time.LocalDate
+import kotlin.random.Random
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * RQ-05: prepara una base dati con 10.000 movimenti, controlla che le letture usate dalle schermate
+ * restino esatte e la copia in build/carico, da dove si carica su un telefono di prova per
+ * verificare la fluidità dal vivo.
+ */
+@RunWith(AndroidJUnit4::class)
+class LoadTest {
+
+    private val today = LocalDate.of(2026, 12, 6)
+    private val total = 10_000
+
+    @Test
+    fun tenThousandMovements() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = LibroMastroDatabase.open(context)
+        val wallets = WalletRepository(db)
+        val categories = CategoryRepository(db)
+        val repository = MovementRepository(db)
+        val random = Random(42)
+
+        val walletIds = listOf("Conto" to "account_balance", "Contanti" to "payments", "Carta" to "credit_card")
+            .mapIndexed { index, (name, icon) ->
+                wallets.save(null, WalletDraft(name, icon, index * 3, 1_000_00, true, ""))
+                wallets.wallets(today).first().first { it.name == name }.id
+            }
+
+        suspend fun category(name: String, type: CategoryType, color: Int, parent: Long? = null): Long {
+            val draft = CategoryDraft(name, type, parent, null, color)
+            categories.save(null, draft)
+            return categories.idOf(draft)!!
+        }
+        val expenseIds = mutableListOf<Long>()
+        (1..10).forEach { main ->
+            val mainId = category("Uscita $main", CategoryType.EXPENSE, main)
+            expenseIds += mainId
+            (1..3).forEach { sub -> expenseIds += category("Sotto $main.$sub", CategoryType.EXPENSE, main, mainId) }
+        }
+        val incomeIds = (1..4).map { category("Entrata $it", CategoryType.INCOME, it) }
+
+        var sum = 0L
+        db.withWriteTransaction {
+            repeat(total) { index ->
+                val income = index % 12 == 0
+                val amount = random.nextLong(1, 200_00)
+                // Sette movimenti su dieci stanno sul primo portafoglio.
+                val wallet = if (random.nextInt(10) < 7) walletIds[0] else walletIds[1 + random.nextInt(2)]
+                if (wallet == walletIds[0]) sum += if (income) amount else -amount
+                db.movementDao().insert(
+                    MovementEntity(
+                        type = if (income) MovementType.INCOME else MovementType.EXPENSE,
+                        amount = amount,
+                        description = if (index % 9 == 0) "" else "Negozio ${random.nextInt(400)} di prova",
+                        note = "",
+                        date = today.minusDays(random.nextLong(0, 1_100)).toEpochDay(),
+                        accrualDate = null,
+                        walletId = wallet,
+                        toWalletId = null,
+                        categoryId = if (income) incomeIds.random(random) else expenseIds.random(random),
+                        createdAt = index.toLong(),
+                    ),
+                )
+            }
+        }
+
+        // Le letture delle schermate, su 10.000 movimenti.
+        val started = System.nanoTime()
+        val balance = wallets.wallets(today).first().first { it.id == walletIds[0] }.balance
+        val firstPage = repository.walletMovements(walletIds[0], today, 100).first()
+        val recent = repository.recentCategoryIds(CategoryType.EXPENSE)
+        val uses = repository.descriptionUses(CategoryType.EXPENSE, null)
+        val found = suggestions("negozio 12", uses, categories.categories().first(), null)
+        val millis = (System.nanoTime() - started) / 1_000_000
+
+        assertEquals(1_000_00L + sum, balance)
+        assertEquals(100, firstPage.size)
+        assertTrue(firstPage.zipWithNext().all { (a, b) -> !a.date.isBefore(b.date) })
+        assertEquals(5, recent.size)
+        assertEquals(5, found.size)
+        println("RQ-05: saldo, prima pagina, usate di recente e suggerimenti su $total movimenti in $millis ms")
+        assertTrue("Letture troppo lente: $millis ms", millis < 2_000)
+
+        db.close()
+        val source = context.getDatabasePath("libro-mastro.db")
+        val target = File("build/carico").apply { mkdirs() }
+        source.parentFile!!.listFiles { file -> file.name.startsWith("libro-mastro.db") }!!.forEach { file ->
+            file.copyTo(File(target, file.name), overwrite = true)
+        }
+    }
+}
