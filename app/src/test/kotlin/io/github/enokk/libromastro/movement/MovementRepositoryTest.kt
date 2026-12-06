@@ -76,7 +76,7 @@ class MovementRepositoryTest {
         return saved.id!!
     }
 
-    private suspend fun list(walletId: Long): List<MovementItem> = repository.walletMovements(walletId, today, 100).first()
+    private suspend fun list(walletId: Long): List<MovementItem> = listOn(walletId, today)
 
     // RB-GEN-03: saldo iniziale 100,00; entrata 50,00; uscita 30,00 → 120,00.
     @Test
@@ -232,14 +232,27 @@ class MovementRepositoryTest {
         assertEquals(listOf("futuro", "secondo", "primo modificato", "ieri"), list(conto).map { it.description })
     }
 
-    // RQ-05: l'elenco si legge a pezzi.
+    // RQ-05: si leggono solo le righe dei mesi richiesti (quelli aperti).
     @Test
-    fun list_readsOnlyTheRequestedRows() = runTest {
+    fun list_readsOnlyTheRequestedMonths() = runTest {
         val conto = wallet("Conto")
         val spesa = category("Spesa")
-        repeat(7) { add(1, spesa, conto, description = "n$it") }
-        assertEquals(listOf("n6", "n5", "n4"), repository.walletMovements(conto, today, 3).first().map { it.description })
-        assertEquals(7, repository.walletMovements(conto, today, 100).first().size)
+        repeat(3) { add(1, spesa, conto, description = "nov$it") }
+        repeat(2) { add(1, spesa, conto, description = "ott$it", date = LocalDate.of(2026, 10, 10)) }
+        add(1, spesa, conto, description = "set", date = LocalDate.of(2026, 9, 10))
+        val view = MovementView.OfWallet(conto)
+        val november = LocalDate.of(2026, 11, 1)
+        val october = LocalDate.of(2026, 10, 1)
+        assertEquals(
+            listOf("nov2", "nov1", "nov0"),
+            repository.monthMovements(view, today, 1, setOf(november)).first().map { it.description },
+        )
+        assertEquals(
+            listOf("nov2", "nov1", "nov0", "ott1", "ott0"),
+            repository.monthMovements(view, today, 1, setOf(november, october)).first().map { it.description },
+        )
+        assertTrue(repository.monthMovements(view, today, 1, emptySet()).first().isEmpty())
+        assertEquals(6, list(conto).size)
     }
 
     // RB-CAT-08: ultime uscite inserite su Spesa, Bar, Spesa, Benzina → Spesa, Bar, Benzina (dalla più
@@ -536,7 +549,7 @@ class MovementRepositoryTest {
     }
 
     private suspend fun listOn(walletId: Long, day: LocalDate): List<MovementItem> =
-        repository.walletMovements(walletId, day, 100).first()
+        repository.allMovements(MovementView.OfWallet(walletId), day)
 
     private suspend fun balanceOn(walletId: Long, day: LocalDate): Long =
         wallets.wallets(day).first().first { it.id == walletId }.balance

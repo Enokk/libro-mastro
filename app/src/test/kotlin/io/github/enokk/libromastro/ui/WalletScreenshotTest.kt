@@ -1,5 +1,7 @@
 package io.github.enokk.libromastro.ui
 
+import android.os.Looper
+import org.robolectric.Shadows.shadowOf
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -97,7 +99,7 @@ class WalletScreenshotTest {
     private fun showForm(walletId: Long?): WalletFormViewModel {
         val viewModel = WalletFormViewModel(repository, walletId)
         show { WalletFormScreen(viewModel, onClose = {}) }
-        compose.waitUntil(5_000) { viewModel.loaded }
+        compose.waitUntil(5_000) { shadowOf(Looper.getMainLooper()).idle(); viewModel.loaded }
         compose.waitForIdle()
         return viewModel
     }
@@ -126,6 +128,7 @@ class WalletScreenshotTest {
         compose.onNodeWithText("Nome").performTextInput("contanti")
         compose.onNodeWithText("Salva").performClick()
         compose.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
             compose.onAllNodes(androidx.compose.ui.test.hasText("Esiste già un portafoglio con questo nome"))
                 .fetchSemanticsNodes().isNotEmpty()
         }

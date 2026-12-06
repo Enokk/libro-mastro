@@ -32,9 +32,32 @@ const val RECENT_CATEGORIES_MAX = 5
 class MovementRepository(private val db: LibroMastroDatabase) {
     private val dao = db.movementDao()
 
-    /** I primi [limit] movimenti di un portafoglio, nell'ordine dell'elenco. */
-    fun walletMovements(walletId: Long, today: LocalDate, limit: Int): Flow<List<MovementItem>> =
-        dao.observeForWallet(walletId, today.toEpochDay(), limit).map { rows -> rows.map { it.toItem(walletId, today) } }
+    /** I mesi che hanno movimenti in una vista, con il netto di ciascuno (RB-TRX-06, RB-TRX-07). */
+    fun monthSummaries(view: MovementView, today: LocalDate, startDay: Int): Flow<List<MonthSummary>> {
+        val rows = when (view) {
+            is MovementView.OfWallet -> dao.observeWalletMonths(view.walletId, today.toEpochDay(), shift(startDay))
+            MovementView.Total -> dao.observeTotalMonths(today.toEpochDay(), shift(startDay))
+        }
+        return rows.map { list -> list.map { MonthSummary(monthStartFromKey(it.monthKey, startDay), it.net) } }
+    }
+
+    /** Le righe dei mesi indicati (quelli aperti), nell'ordine dell'elenco. */
+    fun monthMovements(
+        view: MovementView, today: LocalDate, startDay: Int, months: Set<LocalDate>,
+    ): Flow<List<MovementItem>> {
+        val keys = months.map(::monthKey)
+        val rows = when (view) {
+            is MovementView.OfWallet -> dao.observeWalletRows(view.walletId, today.toEpochDay(), shift(startDay), keys)
+            MovementView.Total -> dao.observeTotalRows(today.toEpochDay(), shift(startDay), keys)
+        }
+        return rows.map { list -> list.map { it.toItem(view, today, startDay) } }
+    }
+
+    /** Il mese dell'elenco in cui sta un movimento (per un rimborso: RB-RMB-01); null se non esiste più. */
+    suspend fun monthOf(id: Long, today: LocalDate, startDay: Int): LocalDate? =
+        dao.monthKeyOf(id, today.toEpochDay(), shift(startDay))?.let { monthStartFromKey(it, startDay) }
+
+    private fun shift(startDay: Int) = "-${startDay - 1} days"
 
     suspend fun get(id: Long): Movement? {
         val entity = dao.getById(id) ?: return null
@@ -154,12 +177,20 @@ class MovementRepository(private val db: LibroMastroDatabase) {
 private fun CategoryType.toMovementType() =
     if (this == CategoryType.EXPENSE) MovementType.EXPENSE else MovementType.INCOME
 
-/** [viewWalletId]: il portafoglio della vista, che decide verso e titolo di un trasferimento (RB-TRF-06). */
-private fun MovementRow.toItem(viewWalletId: Long, today: LocalDate): MovementItem {
+/** La vista decide segno e titolo di un trasferimento (RB-TRF-06). */
+private fun MovementRow.toItem(view: MovementView, today: LocalDate, startDay: Int): MovementItem {
     val day = LocalDate.ofEpochDay(date)
     val name = categoryName.orEmpty()
     val transfer = type == MovementType.TRANSFER
-    val isOrigin = walletId == viewWalletId
+    val isOrigin = view is MovementView.OfWallet && walletId == view.walletId
+    val sign = when {
+        !transfer -> if (type == MovementType.EXPENSE) AmountSign.MINUS else AmountSign.PLUS
+        view is MovementView.OfWallet -> if (isOrigin) AmountSign.MINUS else AmountSign.PLUS
+        // Vista Totale: senza segno se contano entrambi, "−" se conta solo l'origine, "+" se solo la destinazione.
+        walletCounts && toCounts == true -> AmountSign.NONE
+        walletCounts -> AmountSign.MINUS
+        else -> AmountSign.PLUS
+    }
     return MovementItem(
         id = id,
         type = type,
@@ -169,8 +200,13 @@ private fun MovementRow.toItem(viewWalletId: Long, today: LocalDate): MovementIt
         categoryName = if (parentName == null) name else "$parentName › $name",
         categoryIcon = categoryIcon,
         categoryColorId = categoryColor ?: 0,
-        otherWalletName = if (!transfer) null else if (isOrigin) toName else fromName,
-        incoming = if (transfer) !isOrigin else type == MovementType.INCOME || type == MovementType.REFUND,
+        otherWalletName = if (!transfer || view !is MovementView.OfWallet) null else if (isOrigin) toName else walletName,
+        sign = sign,
+        month = monthStartFromKey(monthKey, startDay),
+        walletName = walletName,
+        walletIcon = walletIcon,
+        walletColorId = walletColor,
+        toWalletName = toName,
         future = day.isAfter(today),
     )
 }

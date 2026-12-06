@@ -7,16 +7,24 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -33,7 +41,13 @@ import io.github.enokk.libromastro.ui.category.CategoryListScreen
 import io.github.enokk.libromastro.ui.category.CategoryListViewModel
 import io.github.enokk.libromastro.ui.manage.ManageScreen
 import io.github.enokk.libromastro.ui.movement.MovementFormScreen
+import io.github.enokk.libromastro.movement.OpenMonths
+import io.github.enokk.libromastro.settings.MainView
+import io.github.enokk.libromastro.ui.movement.ArchivedWalletScreen
+import io.github.enokk.libromastro.ui.movement.ArchivedWalletViewModel
 import io.github.enokk.libromastro.ui.movement.MovementFormViewModel
+import io.github.enokk.libromastro.ui.movement.TotalViewScreen
+import io.github.enokk.libromastro.ui.movement.TotalViewViewModel
 import io.github.enokk.libromastro.ui.movement.WalletViewScreen
 import io.github.enokk.libromastro.ui.movement.WalletViewViewModel
 import io.github.enokk.libromastro.ui.theme.LibroMastroTheme
@@ -41,6 +55,10 @@ import io.github.enokk.libromastro.ui.wallet.WalletFormScreen
 import io.github.enokk.libromastro.ui.wallet.WalletFormViewModel
 import io.github.enokk.libromastro.ui.wallet.WalletListScreen
 import io.github.enokk.libromastro.ui.wallet.WalletListViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 class MainActivity : ComponentActivity() {
@@ -49,9 +67,24 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val container = (application as LibroMastroApp).container
         val versionName = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+
+        // RB-NAV-03: la data si rilegge ogni volta che l'app torna in primo piano e allo scoccare della mezzanotte.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    container.today.refresh()
+                    delay(container.today.millisToNextDay())
+                }
+            }
+        }
+
         setContent {
             LibroMastroTheme {
-                AppNavigation(container, versionName)
+                // RB-NAV-01: si apre sull'ultima vista usata; finché non è stata letta non si mostra nulla.
+                val start by produceState<MainView?>(null) { value = container.settings.lastView.first() }
+                Surface(Modifier.fillMaxSize()) {
+                    start?.let { AppNavigation(container, versionName, it) }
+                }
             }
         }
     }
@@ -61,9 +94,17 @@ class MainActivity : ComponentActivity() {
 @Serializable
 data object WalletViewKey : NavKey
 
+/** SCH-TRX-05. */
+@Serializable
+data object TotalViewKey : NavKey
+
 /** SCH-NAV-01. */
 @Serializable
 data object ManageKey : NavKey
+
+/** SCH-WAL-06. */
+@Serializable
+data class ArchivedWalletKey(val walletId: Long) : NavKey
 
 /** SCH-WAL-01. */
 @Serializable
@@ -92,14 +133,14 @@ data class CategoryFormKey(
 @Serializable
 data class MovementFormKey(val movementId: Long? = null, val walletId: Long? = null) : NavKey
 
-/*
- * Fino alla tappa B7 la barra in basso ha due voci, Portafoglio e Gestione: la voce Totale
- * (DF §8) arriva con la vista Totale. L'app si apre sulla vista Portafoglio.
- */
+/** Barra in basso a tre voci (DF §8.2); l'app si apre sull'ultima vista usata (RB-NAV-01). */
 @Composable
-private fun AppNavigation(container: AppContainer, versionName: String) {
-    val backStack = rememberNavBackStack(WalletViewKey)
+private fun AppNavigation(container: AppContainer, versionName: String, start: MainView) {
+    val backStack = rememberNavBackStack(if (start == MainView.TOTAL) TotalViewKey else WalletViewKey)
     val goBack: () -> Unit = { backStack.removeLastOrNull() }
+    val scope = rememberCoroutineScope()
+    // DF §5.3: i mesi aperti di ogni vista valgono finché l'app resta aperta.
+    val openMonths = remember { OpenMonths() }
 
     // La transazione appena salvata, che la vista deve rendere visibile al ritorno dal modulo.
     var savedMovementId by remember { mutableStateOf<Long?>(null) }
@@ -108,7 +149,18 @@ private fun AppNavigation(container: AppContainer, versionName: String) {
 
     // Le schermate principali stanno sempre da sole in fondo alla pila: indietro esce dall'app (RB-NAV-04).
     val mainBar: @Composable (NavKey) -> Unit = { current ->
-        MainBar(current, onSelect = { key -> if (current != key) backStack[0] = key })
+        MainBar(
+            current,
+            onSelect = { key ->
+                if (current != key) backStack[0] = key
+                // RB-NAV-01: si ricorda l'ultima tra Portafoglio e Totale; Gestione no.
+                when (key) {
+                    WalletViewKey -> scope.launch { container.settings.setLastView(MainView.WALLET) }
+                    TotalViewKey -> scope.launch { container.settings.setLastView(MainView.TOTAL) }
+                    else -> Unit
+                }
+            },
+        )
     }
 
     NavDisplay(
@@ -123,11 +175,16 @@ private fun AppNavigation(container: AppContainer, versionName: String) {
                 val viewModel = viewModel<WalletViewViewModel>(
                     factory = viewModelFactory {
                         initializer {
-                            WalletViewViewModel(container.walletRepository, container.movementRepository, container.settings)
+                            WalletViewViewModel(
+                                container.walletRepository, container.movementRepository, container.settings,
+                                container.today.date, openMonths,
+                            )
                         }
                     },
                 )
                 val state by viewModel.state.collectAsStateWithLifecycle()
+                // SCH-TRX-03, "Salva": al ritorno il mese del movimento salvato è aperto e la riga visibile.
+                LaunchedEffect(savedMovementId) { savedMovementId?.let(viewModel::reveal) }
                 WalletViewScreen(
                     state = state,
                     onSelectWallet = viewModel::selectWallet,
@@ -141,23 +198,79 @@ private fun AppNavigation(container: AppContainer, versionName: String) {
                     },
                     onCreateWallet = { backStack.add(WalletFormKey()) },
                     onOpenWallets = { backStack.add(WalletListKey) },
-                    onLoadMore = viewModel::loadMore,
+                    onToggleMonth = viewModel::toggleMonth,
                     showMovementId = savedMovementId,
                     onMovementShown = { savedMovementId = null },
                     bottomBar = { mainBar(WalletViewKey) },
                 )
             }
+            entry<TotalViewKey> {
+                val viewModel = viewModel<TotalViewViewModel>(
+                    factory = viewModelFactory {
+                        initializer {
+                            TotalViewViewModel(
+                                container.walletRepository, container.movementRepository, container.settings,
+                                container.today.date, openMonths,
+                            )
+                        }
+                    },
+                )
+                val state by viewModel.state.collectAsStateWithLifecycle()
+                LaunchedEffect(savedMovementId) { savedMovementId?.let(viewModel::reveal) }
+                TotalViewScreen(
+                    state = state,
+                    // RB-TRX-03: dalla vista Totale il portafoglio è da scegliere.
+                    onNewMovement = {
+                        savedMovementId = null
+                        backStack.add(MovementFormKey())
+                    },
+                    onOpenMovement = { id ->
+                        savedMovementId = null
+                        backStack.add(MovementFormKey(movementId = id))
+                    },
+                    onCreateWallet = { backStack.add(WalletFormKey()) },
+                    onOpenWallets = { backStack.add(WalletListKey) },
+                    onToggleMonth = viewModel::toggleMonth,
+                    showMovementId = savedMovementId,
+                    onMovementShown = { savedMovementId = null },
+                    bottomBar = { mainBar(TotalViewKey) },
+                )
+            }
             entry<ManageKey> {
+                val monthStartDay by remember { container.settings.monthStartDay.map<Int, Int?> { it } }
+                    .collectAsStateWithLifecycle(null)
                 ManageScreen(
                     versionName = versionName,
+                    monthStartDay = monthStartDay,
                     onOpenWallets = { backStack.add(WalletListKey) },
                     onOpenCategories = { backStack.add(CategoryListKey) },
+                    onMonthStartDayChange = { day -> scope.launch { container.settings.setMonthStartDay(day) } },
                     bottomBar = { mainBar(ManageKey) },
+                )
+            }
+            entry<ArchivedWalletKey> { key ->
+                val viewModel = viewModel<ArchivedWalletViewModel>(
+                    factory = viewModelFactory {
+                        initializer {
+                            ArchivedWalletViewModel(
+                                container.walletRepository, container.movementRepository, container.settings,
+                                container.today.date, key.walletId,
+                            )
+                        }
+                    },
+                )
+                val state by viewModel.state.collectAsStateWithLifecycle()
+                ArchivedWalletScreen(
+                    state = state,
+                    onBack = goBack,
+                    // RB-WAL-05: il movimento si apre in sola lettura.
+                    onOpenMovement = { id -> backStack.add(MovementFormKey(movementId = id)) },
+                    onToggleMonth = viewModel::toggleMonth,
                 )
             }
             entry<WalletListKey> {
                 val viewModel = viewModel<WalletListViewModel>(
-                    factory = viewModelFactory { initializer { WalletListViewModel(container.walletRepository) } },
+                    factory = viewModelFactory { initializer { WalletListViewModel(container.walletRepository, container.today.date) } },
                 )
                 val state by viewModel.state.collectAsStateWithLifecycle()
                 WalletListScreen(
@@ -174,7 +287,11 @@ private fun AppNavigation(container: AppContainer, versionName: String) {
                         initializer { WalletFormViewModel(container.walletRepository, key.walletId) }
                     },
                 )
-                WalletFormScreen(viewModel = viewModel, onClose = goBack)
+                WalletFormScreen(
+                    viewModel = viewModel,
+                    onClose = goBack,
+                    onOpenMovements = { id -> backStack.add(ArchivedWalletKey(id)) },
+                )
             }
             entry<CategoryListKey> {
                 val viewModel = viewModel<CategoryListViewModel>(
@@ -241,7 +358,7 @@ private fun AppNavigation(container: AppContainer, versionName: String) {
     )
 }
 
-/** Barra in basso (DF §8.2), per ora senza la voce Totale. */
+/** Barra in basso (DF §8.2): Portafoglio, Totale, Gestione. */
 @Composable
 private fun MainBar(current: NavKey, onSelect: (NavKey) -> Unit) {
     NavigationBar {
@@ -250,6 +367,12 @@ private fun MainBar(current: NavKey, onSelect: (NavKey) -> Unit) {
             onClick = { onSelect(WalletViewKey) },
             icon = { Icon(painterResource(R.drawable.sym_wallet), contentDescription = null) },
             label = { Text(stringResource(R.string.barra_portafoglio)) },
+        )
+        NavigationBarItem(
+            selected = current == TotalViewKey,
+            onClick = { onSelect(TotalViewKey) },
+            icon = { Icon(painterResource(R.drawable.sym_euro), contentDescription = null) },
+            label = { Text(stringResource(R.string.barra_totale)) },
         )
         NavigationBarItem(
             selected = current == ManageKey,

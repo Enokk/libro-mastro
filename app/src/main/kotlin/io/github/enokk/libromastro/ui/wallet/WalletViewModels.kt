@@ -18,6 +18,8 @@ import io.github.enokk.libromastro.wallet.activeWallets
 import io.github.enokk.libromastro.wallet.archivedWallets
 import io.github.enokk.libromastro.wallet.total
 import java.time.LocalDate
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -32,9 +34,14 @@ data class WalletListState(
     val total: Long,
 )
 
-class WalletListViewModel(private val repository: WalletRepository) : ViewModel() {
+@OptIn(ExperimentalCoroutinesApi::class)
+class WalletListViewModel(
+    private val repository: WalletRepository,
+    /** RB-NAV-03: i saldi seguono il cambio di giorno. */
+    today: StateFlow<LocalDate>,
+) : ViewModel() {
     /** null finché i dati non sono stati letti. */
-    val state: StateFlow<WalletListState?> = repository.wallets(LocalDate.now())
+    val state: StateFlow<WalletListState?> = today.flatMapLatest { day -> repository.wallets(day) }
         .map { WalletListState(activeWallets(it), archivedWallets(it), total(it)) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -55,6 +62,7 @@ class WalletFormViewModel(
         private set
 
     val isNew: Boolean get() = walletId == null
+    val id: Long? get() = walletId
     var archived by mutableStateOf(false)
         private set
     var hasMovements by mutableStateOf(false)
@@ -102,6 +110,20 @@ class WalletFormViewModel(
 
     /** True se nel modulo c'è qualcosa di diverso da ciò che è salvato. */
     val isDirty: Boolean get() = loaded && draft() != initial
+
+    /** SCH-WAL-03, "Vedi movimenti" con modifiche non salvate: il modulo torna a ciò che è salvato. */
+    fun discardChanges() {
+        val saved = initial ?: return
+        name = saved.name
+        nameError = null
+        icon = saved.icon
+        colorId = saved.colorId
+        amountText = amountToInput(saved.initialBalance)
+        negative = saved.initialBalance < 0
+        countsInTotal = saved.countsInTotal
+        note = saved.note
+        initial = draft()
+    }
 
     fun onNameChange(value: String) {
         name = value.take(WALLET_NAME_MAX)

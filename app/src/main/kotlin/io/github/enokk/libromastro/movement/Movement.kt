@@ -8,6 +8,18 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.Locale
 
+/** "+", "−" oppure nessun segno: un trasferimento tra due portafogli che contano, nella vista Totale. */
+enum class AmountSign { PLUS, MINUS, NONE }
+
+/** Quali movimenti mostra un elenco (RB-TRX-05, RB-TRF-05). */
+sealed interface MovementView {
+    /** Vista Portafoglio e movimenti di un portafoglio archiviato (SCH-TRX-01, SCH-WAL-06). */
+    data class OfWallet(val walletId: Long) : MovementView
+
+    /** Vista Totale (SCH-TRX-05): i portafogli che contano nel totale, attivi e archiviati. */
+    data object Total : MovementView
+}
+
 /** Una riga dell'elenco dei movimenti (DF §5.3, "Riga della transazione"). */
 data class MovementItem(
     val id: Long,
@@ -20,14 +32,25 @@ data class MovementItem(
     val categoryName: String,
     val categoryIcon: String?,
     val categoryColorId: Int,
-    /** RB-TRF-06: per un trasferimento, l'altro portafoglio ("A …" se questo è l'origine, "Da …" se è la destinazione). */
+    /** RB-TRF-06: per un trasferimento nella vista Portafoglio, l'altro portafoglio ("A …" se questo è l'origine, "Da …" se è la destinazione). */
     val otherWalletName: String?,
-    /** I soldi entrano nel portafoglio della vista: importo con "+"; altrimenti con "−". */
-    val incoming: Boolean,
+    /** Il segno dell'importo nella vista (RB-GEN-02, RB-TRF-06). */
+    val sign: AmountSign,
+    /** Il primo giorno del mese dell'elenco in cui sta la riga (RB-TRX-06, RB-RMB-01). */
+    val month: LocalDate,
+    /** Il portafoglio del movimento (per un trasferimento, l'origine): nella vista Totale lo indica il cerchietto (DF §5.3). */
+    val walletName: String,
+    val walletIcon: String?,
+    val walletColorId: Int,
+    /** Per un trasferimento, la destinazione: nella vista Totale il titolo è "origine → destinazione" (RB-TRF-06). */
+    val toWalletName: String?,
     /** RB-TRX-04: la data è successiva a oggi. */
     val future: Boolean,
 ) {
     val isTransfer: Boolean get() = type == MovementType.TRANSFER
+
+    /** I soldi entrano: importo con "+". */
+    val incoming: Boolean get() = sign == AmountSign.PLUS
     val isRefund: Boolean get() = type == MovementType.REFUND
 }
 

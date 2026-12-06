@@ -54,6 +54,9 @@
     <!-- SCH-NAV-01 Gestione -->
     <string name="gestione_titolo">Gestione</string>
     <string name="gestione_versione">Versione dell\'app</string>
+    <string name="gestione_giorno_inizio">Giorno d\'inizio del mese</string>
+    <string name="giorno_inizio_spiegazione">Scegli ad esempio il giorno dello stipendio. Le intestazioni dei mesi e i loro netti si aggiornano subito.</string>
+    <string name="conferma">Conferma</string>
 
     <!-- SCH-CAT-01 Gestione categorie -->
     <string name="categorie_titolo">Categorie</string>
@@ -97,6 +100,7 @@
 
     <!-- Barra in basso -->
     <string name="barra_portafoglio">Portafoglio</string>
+    <string name="barra_totale">Totale</string>
 
     <!-- SCH-TRX-01 Vista Portafoglio -->
     <string name="vista_crea_primo_portafoglio">Crea il tuo primo portafoglio</string>
@@ -104,6 +108,20 @@
     <string name="vista_vai_ai_portafogli">Vai ai portafogli</string>
     <string name="vista_nessun_movimento">Nessun movimento. Tocca + per aggiungere il primo</string>
     <string name="vista_cambia_portafoglio">Cambia portafoglio</string>
+    <string name="vista_totale">Totale</string>
+    <string name="vista_nessuno_conta">Nessun portafoglio conta nel totale</string>
+
+    <!-- Elenco per mesi (DF §5.3) -->
+    <string name="mese_nessun_movimento">Nessun movimento in questo mese</string>
+    <string name="mese_aperto">Aperto</string>
+    <string name="mese_chiuso">Chiuso</string>
+    <string name="mese_apri">Apri il mese</string>
+    <string name="mese_chiudi">Chiudi il mese</string>
+    <string name="trasferimento_tra">%1$s → %2$s</string>
+
+    <!-- SCH-WAL-06 Movimenti di un portafoglio archiviato -->
+    <string name="vedi_movimenti">Vedi movimenti</string>
+    <string name="portafoglio_archiviato">Archiviato</string>
     <string name="scegli_portafoglio_titolo">Scegli il portafoglio</string>
     <string name="movimento_previsto_il">previsto il %1$s</string>
 

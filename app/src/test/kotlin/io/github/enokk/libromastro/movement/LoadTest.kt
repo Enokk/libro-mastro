@@ -113,7 +113,15 @@ class LoadTest {
         // Le letture delle schermate, su 10.000 movimenti.
         val started = System.nanoTime()
         val balance = wallets.wallets(today).first().first { it.id == walletIds[0] }.balance
-        val firstPage = repository.walletMovements(walletIds[0], today, 100).first()
+        val view = MovementView.OfWallet(walletIds[0])
+        val months = repository.monthSummaries(view, today, 1).first()
+        val totalMonths = repository.monthSummaries(MovementView.Total, today, 1).first()
+        // All'apertura è aperto il solo mese corrente; poi si provano tre mesi aperti insieme nella vista Totale.
+        val firstPage = repository.monthMovements(view, today, 1, setOf(monthStart(today, 1))).first()
+        val threeMonths = (0L..2L).map { monthStart(today, 1).minusMonths(it) }.toSet()
+        val totalRows = repository.monthMovements(MovementView.Total, today, 1, threeMonths).first()
+        // RB-TRX-06: cambiando il giorno d'inizio tutto si ricalcola dalla lettura.
+        val shifted = repository.monthSummaries(MovementView.Total, today, 27).first()
         val recent = repository.recentCategoryIds(CategoryType.EXPENSE)
         val uses = repository.descriptionUses(CategoryType.EXPENSE, null)
         val found = suggestions("negozio 12", uses, categories.categories().first(), null)
@@ -122,17 +130,24 @@ class LoadTest {
         val millis = (System.nanoTime() - started) / 1_000_000
 
         assertEquals(1_000_00L + sum, balance)
-        assertEquals(100, firstPage.size)
+        assertTrue(firstPage.isNotEmpty())
+        assertTrue(months.size >= 36)
+        assertTrue(totalMonths.size >= 36)
+        assertTrue(shifted.size >= 36)
+        assertTrue(totalRows.size > firstPage.size)
+        // RB-TRF-04: saldo di fine mese = saldo di inizio + netto, salvo i rimborsi di competenza diversa:
+        // sommando tutti i mesi, i netti danno comunque la variazione totale del saldo.
+        assertEquals(sum, months.sumOf { it.net })
         assertTrue(firstPage.filterNot { it.isRefund }.zipWithNext().all { (a, b) -> !a.date.isBefore(b.date) })
         assertEquals(5, recent.size)
         assertEquals(5, found.size)
         assertEquals(5, transferFound.size)
         assertEquals(5, refundFound.size)
-        val deeper = repository.walletMovements(walletIds[0], today, 1_000).first()
-        println("RQ-05: rimborsi nelle prime 1.000 righe: ${deeper.count { it.isRefund }}, nelle prime 100: ${firstPage.count { it.isRefund }}")
+        val deeper = repository.allMovements(view, today)
+        println("RQ-05: mesi ${months.size}, righe del mese corrente ${firstPage.size}, righe di tre mesi nel Totale ${totalRows.size}, rimborsi ${deeper.count { it.isRefund }}")
         assertTrue(deeper.any { it.isRefund })
         assertTrue(firstPage.any { it.isTransfer })
-        println("RQ-05: saldo, prima pagina, usate di recente e suggerimenti su $total movimenti in $millis ms")
+        println("RQ-05: saldo, mesi con i netti, righe dei mesi aperti, usate di recente e suggerimenti su $total movimenti in $millis ms")
         assertTrue("Letture troppo lente: $millis ms", millis < 2_000)
 
         db.close()

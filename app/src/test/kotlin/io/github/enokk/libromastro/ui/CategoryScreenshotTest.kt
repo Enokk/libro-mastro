@@ -1,5 +1,7 @@
 package io.github.enokk.libromastro.ui
 
+import android.os.Looper
+import org.robolectric.Shadows.shadowOf
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.hasText
@@ -119,7 +121,7 @@ class CategoryScreenshotTest {
     private fun showForm(categoryId: Long?, type: CategoryType = EXPENSE): CategoryFormViewModel {
         val viewModel = CategoryFormViewModel(repository, categoryId, type)
         show { CategoryFormScreen(viewModel, onClose = {}) }
-        compose.waitUntil(5_000) { viewModel.loaded }
+        compose.waitUntil(5_000) { shadowOf(Looper.getMainLooper()).idle(); viewModel.loaded }
         compose.waitForIdle()
         return viewModel
     }
@@ -127,10 +129,10 @@ class CategoryScreenshotTest {
     private fun editForm(name: String): CategoryFormViewModel = showForm(sampleCategories().first { it.name == name }.id)
 
     @Test
-    fun manage_light() { show { ManageScreen("0.5.0", {}, {}) }; shot("gestione-chiaro") }
+    fun manage_light() { show { ManageScreen("1.0.0", 1, {}, {}, {}) }; shot("gestione-chiaro") }
 
     @Test @Config(qualifiers = DARK)
-    fun manage_dark() { show { ManageScreen("0.5.0", {}, {}) }; shot("gestione-scuro") }
+    fun manage_dark() { show { ManageScreen("1.0.0", 27, {}, {}, {}) }; shot("gestione-scuro") }
 
     @Test
     fun list_empty_light() { showList(emptyList()); shot("categorie-vuoto-chiaro") }
@@ -168,6 +170,7 @@ class CategoryScreenshotTest {
         compose.onNodeWithText("Nome").performTextInput("spesa")
         compose.onNodeWithText("Salva").performClick()
         compose.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
             compose.onAllNodes(hasText("Esiste già una categoria con questo nome")).fetchSemanticsNodes().isNotEmpty()
         }
         shot("categoria-nome-doppio-chiaro")
@@ -201,6 +204,7 @@ class CategoryScreenshotTest {
     private fun CategoryFormViewModel.settle(expectedColor: Int) {
         // Il colore proposto arriva dalla base dati: si lascia lavorare la coda principale finché arriva.
         compose.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
             colorId == expectedColor
         }

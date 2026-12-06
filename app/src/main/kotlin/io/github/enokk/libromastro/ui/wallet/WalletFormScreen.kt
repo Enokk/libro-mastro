@@ -52,12 +52,17 @@ import io.github.enokk.libromastro.R
 import io.github.enokk.libromastro.ui.common.Avatar
 import io.github.enokk.libromastro.wallet.SaveWalletResult
 
-private enum class FormDialog { DISCARD, DELETE, ARCHIVE, ARCHIVE_DIRTY, REACTIVATE_DIRTY }
+private enum class FormDialog { DISCARD, DISCARD_FOR_MOVEMENTS, DELETE, ARCHIVE, ARCHIVE_DIRTY, REACTIVATE_DIRTY }
 
 /** SCH-WAL-03 — Nuovo / modifica portafoglio. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WalletFormScreen(viewModel: WalletFormViewModel, onClose: () -> Unit) {
+fun WalletFormScreen(
+    viewModel: WalletFormViewModel,
+    onClose: () -> Unit,
+    /** "Vedi movimenti" di un portafoglio archiviato (SCH-WAL-06). */
+    onOpenMovements: (Long) -> Unit = {},
+) {
     LaunchedEffect(viewModel.closed) { if (viewModel.closed) onClose() }
 
     var dialog by rememberSaveable { mutableStateOf<FormDialog?>(null) }
@@ -192,10 +197,20 @@ fun WalletFormScreen(viewModel: WalletFormViewModel, onClose: () -> Unit) {
             // RB-WAL-06: Archivia e Cancella non compaiono mai insieme.
             when {
                 viewModel.isNew -> Unit
-                viewModel.archived -> OutlinedButton(
-                    onClick = { if (viewModel.isDirty) dialog = FormDialog.REACTIVATE_DIRTY else viewModel.reactivate(false) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.riattiva)) }
+                viewModel.archived -> {
+                    OutlinedButton(
+                        onClick = { if (viewModel.isDirty) dialog = FormDialog.REACTIVATE_DIRTY else viewModel.reactivate(false) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.riattiva)) }
+                    // Con modifiche non salvate chiede di scartarle, come Indietro.
+                    OutlinedButton(
+                        onClick = {
+                            if (viewModel.isDirty) dialog = FormDialog.DISCARD_FOR_MOVEMENTS
+                            else viewModel.id?.let(onOpenMovements)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.vedi_movimenti)) }
+                }
                 viewModel.hasMovements -> OutlinedButton(
                     onClick = { dialog = if (viewModel.isDirty) FormDialog.ARCHIVE_DIRTY else FormDialog.ARCHIVE },
                     modifier = Modifier.fillMaxWidth(),
@@ -228,6 +243,16 @@ fun WalletFormScreen(viewModel: WalletFormViewModel, onClose: () -> Unit) {
             title = stringResource(R.string.scartare_titolo),
             confirm = stringResource(R.string.scarta),
             onConfirm = { close(); onClose() },
+            onDismiss = close,
+        )
+        FormDialog.DISCARD_FOR_MOVEMENTS -> ConfirmDialog(
+            title = stringResource(R.string.scartare_titolo),
+            confirm = stringResource(R.string.scarta),
+            onConfirm = {
+                close()
+                viewModel.discardChanges()
+                viewModel.id?.let(onOpenMovements)
+            },
             onDismiss = close,
         )
         FormDialog.DELETE -> ConfirmDialog(

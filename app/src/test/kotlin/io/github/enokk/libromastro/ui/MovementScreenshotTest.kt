@@ -25,7 +25,13 @@ import io.github.enokk.libromastro.data.db.CategoryType.INCOME
 import io.github.enokk.libromastro.data.db.LibroMastroDatabase
 import io.github.enokk.libromastro.data.db.MovementType
 import io.github.enokk.libromastro.movement.MovementDraft
+import io.github.enokk.libromastro.movement.MonthSection
 import io.github.enokk.libromastro.movement.MovementRepository
+import io.github.enokk.libromastro.movement.MovementView
+import io.github.enokk.libromastro.movement.OpenMonths
+import io.github.enokk.libromastro.movement.monthSections
+import io.github.enokk.libromastro.movement.monthStart
+import io.github.enokk.libromastro.settings.MainView
 import io.github.enokk.libromastro.settings.Settings
 import io.github.enokk.libromastro.ui.movement.MovementFormScreen
 import io.github.enokk.libromastro.ui.movement.MovementFormViewModel
@@ -60,11 +66,23 @@ private const val LIGHT = "w412dp-h915dp-port-notnight-420dpi"
 private const val DARK = "w412dp-h915dp-port-night-420dpi"
 
 /** Le preferenze tenute in memoria, per i test. */
-class MemorySettings(initial: Long? = null) : Settings {
+class MemorySettings(initial: Long? = null, startDay: Int = 1) : Settings {
     private val selected = MutableStateFlow(initial)
     override val selectedWalletId: Flow<Long?> = selected
     override suspend fun setSelectedWalletId(id: Long) {
         selected.value = id
+    }
+
+    private val day = MutableStateFlow(startDay)
+    override val monthStartDay: Flow<Int> = day
+    override suspend fun setMonthStartDay(day: Int) {
+        this.day.value = day
+    }
+
+    private val view = MutableStateFlow(MainView.WALLET)
+    override val lastView: Flow<MainView> = view
+    override suspend fun setLastView(view: MainView) {
+        this.view.value = view
     }
 }
 
@@ -165,14 +183,24 @@ class MovementScreenshotTest {
             status = WalletViewStatus.READY,
             wallet = all.first { it.id == walletId },
             active = activeWallets(all),
-            movements = movements.walletMovements(walletId, today, 100).first(),
+            months = months(MovementView.OfWallet(walletId)),
+        )
+    }
+
+    /** I mesi di una vista come li prepara il modello: aperto il solo mese corrente, se non indicato altrimenti. */
+    private fun months(view: MovementView, open: Set<LocalDate>? = null, startDay: Int = 1): List<MonthSection> = runBlocking {
+        val openMonths = open ?: setOf(monthStart(today, startDay))
+        monthSections(
+            movements.monthSummaries(view, today, startDay).first(),
+            movements.monthMovements(view, today, startDay, openMonths).first(),
+            openMonths, today, startDay,
         )
     }
 
     private fun showView(state: WalletViewState) = show {
         WalletViewScreen(
             state = state, onSelectWallet = {}, onNewMovement = {}, onOpenMovement = {},
-            onCreateWallet = {}, onOpenWallets = {}, onLoadMore = {},
+            onCreateWallet = {}, onOpenWallets = {}, onToggleMonth = {},
         )
     }
 
@@ -425,23 +453,23 @@ class MovementScreenshotTest {
     fun view_remembersTheSelectedWallet() {
         val s = sample()
         val settings = MemorySettings()
-        val viewModel = WalletViewViewModel(wallets, movements, settings, today)
+        val viewModel = WalletViewViewModel(wallets, movements, settings, MutableStateFlow(today), OpenMonths())
         // Un'altra apertura dell'app con le stesse preferenze.
-        val again = WalletViewViewModel(wallets, movements, settings, today)
+        val again = WalletViewViewModel(wallets, movements, settings, MutableStateFlow(today), OpenMonths())
         var shown by mutableStateOf(viewModel)
         show {
             val state by shown.state.collectAsState()
             WalletViewScreen(
                 state = state, onSelectWallet = shown::selectWallet, onNewMovement = {}, onOpenMovement = {},
-                onCreateWallet = {}, onOpenWallets = {}, onLoadMore = shown::loadMore,
+                onCreateWallet = {}, onOpenWallets = {}, onToggleMonth = shown::toggleMonth,
             )
         }
         await { viewModel.state.value?.wallet?.id == s.conto }
-        assertEquals(6, viewModel.state.value!!.movements.size)
+        assertEquals(6, viewModel.state.value!!.months.sumOf { it.movements.size })
 
         compose.runOnUiThread { viewModel.selectWallet(s.contanti) }
         await { viewModel.state.value?.wallet?.id == s.contanti }
-        await { viewModel.state.value?.movements?.map { it.description } == listOf("Aperitivo") }
+        await { viewModel.state.value?.months?.flatMap { it.movements }?.map { it.description } == listOf("Aperitivo") }
         assertEquals(s.contanti, runBlocking { settings.selectedWalletId.first() })
 
         // La seconda apertura riparte da Contanti.
