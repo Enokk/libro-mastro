@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Tema della finestra: l'aspetto vero dell'app è definito in Compose (ui/theme). -->
-    <style name="Theme.LibroMastro" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Tema della finestra: l'aspetto vero dell'app è definito in Compose (ui/theme).
+         Qui serve solo lo sfondo giusto nell'istante prima che l'app disegni. -->
+    <style name="Theme.LibroMastro" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
 </resources>

@@ -17,20 +17,20 @@
             android:scaleY="1.2">
             <!-- Libro aperto -->
             <path
-                android:fillColor="#FFFDF1EE"
+                android:fillColor="#FFF1F4FC"
                 android:pathData="M256,196C246,176 222,152 186,151C156,150 130,152 117,158Q106,164 106,180L106,350Q106,362 118,364C140,358 160,356 176,357C212,359 240,372 256,393C272,372 300,359 336,357C352,356 372,358 394,364Q406,362 406,350L406,180Q406,164 395,158C382,152 356,150 326,151C290,152 266,176 256,196Z" />
             <!-- Lettera M -->
             <path
-                android:fillColor="#FFEC4558"
+                android:fillColor="#FF2F4A8A"
                 android:pathData="M160,203C200,213 237,247 256,293C275,247 312,213 352,203C316,219 281,262 256,337C231,262 196,219 160,203Z" />
             <path
-                android:fillColor="#FFEC4558"
+                android:fillColor="#FF2F4A8A"
                 android:pathData="M216,240L214,248C208,274 196,300 171,319C194,306 209,289 219,264L223,254Z" />
             <path
-                android:fillColor="#FFEC4558"
+                android:fillColor="#FF2F4A8A"
                 android:pathData="M296,240L298,248C304,274 316,300 341,319C318,306 303,289 293,264L289,254Z" />
             <path
-                android:fillColor="#FFEC4558"
+                android:fillColor="#FF2F4A8A"
                 android:pathData="M256,212L258.5,298L253.5,298Z" />
         </group>
     </group>

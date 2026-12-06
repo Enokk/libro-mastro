@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
     <linearGradient id="sfondo" x1="0.3" y1="0" x2="0.7" y2="1">
-      <stop offset="0" stop-color="#F65F60"/>
-      <stop offset="1" stop-color="#E5354D"/>
+      <stop offset="0" stop-color="#4264B0"/>
+      <stop offset="1" stop-color="#263E7A"/>
     </linearGradient>
   </defs>
 
@@ -13,7 +13,7 @@
   <g transform="translate(256 256) scale(1.2) translate(-256 -256)">
 
   <!-- Libro aperto -->
-  <path fill="#FDF1EE" d="
+  <path fill="#F1F4FC" d="
     M 256 196
     C 246 176 222 152 186 151
     C 156 150 130 152 117 158
@@ -32,7 +32,7 @@
     Z"/>
 
   <!-- Lettera M -->
-  <g fill="#EC4558">
+  <g fill="#2F4A8A">
     <!-- V centrale ad ali larghe -->
     <path d="
       M 160 203
