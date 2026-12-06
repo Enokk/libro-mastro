@@ -20,9 +20,15 @@ data class MovementItem(
     val categoryName: String,
     val categoryIcon: String?,
     val categoryColorId: Int,
+    /** RB-TRF-06: per un trasferimento, l'altro portafoglio ("A …" se questo è l'origine, "Da …" se è la destinazione). */
+    val otherWalletName: String?,
+    /** I soldi entrano nel portafoglio della vista: importo con "+"; altrimenti con "−". */
+    val incoming: Boolean,
     /** RB-TRX-04: la data è successiva a oggi. */
     val future: Boolean,
-)
+) {
+    val isTransfer: Boolean get() = type == MovementType.TRANSFER
+}
 
 /** Una transazione salvata, come la legge il modulo (SCH-TRX-03). */
 data class Movement(
@@ -32,9 +38,11 @@ data class Movement(
     val description: String,
     val categoryId: Long?,
     val walletId: Long,
+    /** Destinazione, solo per i trasferimenti ([walletId] è l'origine). */
+    val toWalletId: Long?,
     val date: LocalDate,
     val note: String,
-    /** RB-WAL-05: il portafoglio è archiviato, la transazione si può solo leggere. */
+    /** RB-WAL-05, RB-TRF-10: un portafoglio del movimento è archiviato, si può solo leggere. */
     val readOnly: Boolean,
 )
 
@@ -45,6 +53,8 @@ data class MovementDraft(
     val description: String,
     val categoryId: Long?,
     val walletId: Long?,
+    /** Destinazione, solo per i trasferimenti ([walletId] è l'origine). */
+    val toWalletId: Long? = null,
     val date: LocalDate,
     val note: String,
 )
@@ -119,6 +129,45 @@ fun suggestions(
                     Suggestion(use.description, category.id, fullName(category, categories))
                 else -> null
             }
+        }
+        .take(SUGGESTIONS_MAX)
+        .toList()
+}
+
+/** Una descrizione già usata in un trasferimento con una coppia di portafogli; dal più recente. */
+data class TransferUse(val description: String, val fromWalletId: Long, val toWalletId: Long)
+
+/** Un suggerimento per un trasferimento: "Prelievo · Conto BPM → Contanti". */
+data class TransferSuggestion(
+    val description: String,
+    val fromWalletId: Long,
+    val toWalletId: Long,
+    val walletsLabel: String,
+)
+
+/**
+ * RB-TRF-11. [uses] vengono dagli altri trasferimenti, senza ripetizioni e dal più recente;
+ * [fromSetId] e [toSetId] sono i portafogli "già impostati" (non quelli riempiti da un
+ * suggerimento), che fanno da filtro; [walletNames] dà il nome di ogni portafoglio.
+ */
+fun transferSuggestions(
+    typed: String,
+    uses: List<TransferUse>,
+    walletNames: Map<Long, String>,
+    fromSetId: Long?,
+    toSetId: Long?,
+): List<TransferSuggestion> {
+    val text = cleanDescription(typed)
+    if (text.length < SUGGESTIONS_MIN_CHARS) return emptyList()
+    val key = searchKey(text)
+    return uses.asSequence()
+        .filter { fromSetId == null || it.fromWalletId == fromSetId }
+        .filter { toSetId == null || it.toWalletId == toSetId }
+        .filter { searchKey(it.description).contains(key) }
+        .mapNotNull { use ->
+            val from = walletNames[use.fromWalletId] ?: return@mapNotNull null
+            val to = walletNames[use.toWalletId] ?: return@mapNotNull null
+            TransferSuggestion(use.description, use.fromWalletId, use.toWalletId, "$from → $to")
         }
         .take(SUGGESTIONS_MAX)
         .toList()

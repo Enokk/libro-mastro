@@ -65,11 +65,11 @@ import io.github.enokk.libromastro.category.Category
 import io.github.enokk.libromastro.category.CategoryNode
 import io.github.enokk.libromastro.data.db.CategoryType
 import io.github.enokk.libromastro.format.formatDate
-import io.github.enokk.libromastro.movement.Suggestion
+import io.github.enokk.libromastro.data.db.MovementType
 import io.github.enokk.libromastro.ui.common.Avatar
 import java.time.LocalDate
 
-private enum class MovementDialog { DISCARD, DELETE, WALLET, DATE }
+private enum class MovementDialog { DISCARD, DELETE, WALLET, FROM, TO, DATE }
 
 private const val DAY_MILLIS = 86_400_000L
 
@@ -104,7 +104,7 @@ fun MovementFormScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(stringResource(if (viewModel.isNew) R.string.transazione_nuova else R.string.transazione_modifica))
+                    Text(stringResource(titleRes(viewModel)))
                 },
                 navigationIcon = {
                     IconButton(onClick = goBack) {
@@ -141,23 +141,7 @@ fun MovementFormScreen(
                 }
             }
 
-            // Tipo (D-TRX-04): prima il verso, poi la categoria.
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                SegmentedButton(
-                    selected = viewModel.type == CategoryType.EXPENSE,
-                    onClick = { viewModel.onTypeChange(CategoryType.EXPENSE) },
-                    shape = SegmentedButtonDefaults.itemShape(0, 2),
-                    enabled = !readOnly,
-                    label = { Text(stringResource(R.string.tipo_uscita)) },
-                )
-                SegmentedButton(
-                    selected = viewModel.type == CategoryType.INCOME,
-                    onClick = { viewModel.onTypeChange(CategoryType.INCOME) },
-                    shape = SegmentedButtonDefaults.itemShape(1, 2),
-                    enabled = !readOnly,
-                    label = { Text(stringResource(R.string.tipo_entrata)) },
-                )
-            }
+            TypeChoice(viewModel)
 
             // Importo (RB-TRX-01): numero grande; in una nuova transazione la tastiera è già aperta.
             val amountFocus = remember { FocusRequester() }
@@ -193,25 +177,50 @@ fun MovementFormScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (viewModel.suggestions.isNotEmpty()) {
-                    Suggestions(viewModel.suggestions, viewModel::onSuggestionChosen)
+                    Suggestions(
+                        labels = viewModel.suggestions.map { listOfNotNull(it.description, it.categoryLabel).joinToString(" · ") },
+                        onChoose = { index -> viewModel.onSuggestionChosen(viewModel.suggestions[index]) },
+                    )
+                }
+                if (viewModel.transferSuggestions.isNotEmpty()) {
+                    Suggestions(
+                        labels = viewModel.transferSuggestions.map { it.description + " · " + it.walletsLabel },
+                        onChoose = { index -> viewModel.onTransferSuggestionChosen(viewModel.transferSuggestions[index]) },
+                    )
                 }
             }
 
-            PickerField(
-                label = stringResource(R.string.campo_categoria),
-                value = viewModel.categoryName.orEmpty(),
-                error = if (viewModel.categoryError) stringResource(R.string.errore_categoria) else null,
-                enabled = !readOnly,
-                onClick = { categorySheetOpen = true },
-            )
-
-            PickerField(
-                label = stringResource(R.string.campo_portafoglio),
-                value = viewModel.wallet?.name.orEmpty(),
-                error = if (viewModel.walletError) stringResource(R.string.errore_portafoglio) else null,
-                enabled = !readOnly,
-                onClick = { dialog = MovementDialog.WALLET },
-            )
+            if (viewModel.isTransfer) {
+                PickerField(
+                    label = stringResource(R.string.campo_da),
+                    value = viewModel.fromWallet?.name.orEmpty(),
+                    error = if (viewModel.fromError) stringResource(R.string.errore_origine) else null,
+                    enabled = !readOnly,
+                    onClick = { dialog = MovementDialog.FROM },
+                )
+                PickerField(
+                    label = stringResource(R.string.campo_a),
+                    value = viewModel.toWallet?.name.orEmpty(),
+                    error = if (viewModel.toError) stringResource(R.string.errore_destinazione) else null,
+                    enabled = !readOnly,
+                    onClick = { dialog = MovementDialog.TO },
+                )
+            } else {
+                PickerField(
+                    label = stringResource(R.string.campo_categoria),
+                    value = viewModel.categoryName.orEmpty(),
+                    error = if (viewModel.categoryError) stringResource(R.string.errore_categoria) else null,
+                    enabled = !readOnly,
+                    onClick = { categorySheetOpen = true },
+                )
+                PickerField(
+                    label = stringResource(R.string.campo_portafoglio),
+                    value = viewModel.wallet?.name.orEmpty(),
+                    error = if (viewModel.walletError) stringResource(R.string.errore_portafoglio) else null,
+                    enabled = !readOnly,
+                    onClick = { dialog = MovementDialog.WALLET },
+                )
+            }
 
             PickerField(
                 label = stringResource(R.string.campo_data),
@@ -243,7 +252,7 @@ fun MovementFormScreen(
 
     if (categorySheetOpen) {
         CategoryPickerSheet(
-            type = viewModel.type,
+            type = viewModel.categoryType,
             recent = viewModel.recentCategories,
             tree = viewModel.categoryTree,
             onChoose = { id ->
@@ -252,7 +261,7 @@ fun MovementFormScreen(
             },
             onNewCategory = {
                 categorySheetOpen = false
-                onNewCategory(viewModel.type)
+                onNewCategory(viewModel.categoryType)
             },
             onDismiss = { categorySheetOpen = false },
         )
@@ -268,7 +277,7 @@ fun MovementFormScreen(
         )
         MovementDialog.DELETE -> AlertDialog(
             onDismissRequest = close,
-            title = { Text(stringResource(R.string.transazione_cancella_titolo)) },
+            title = { Text(stringResource(if (viewModel.isTransfer) R.string.trasferimento_cancella_titolo else R.string.transazione_cancella_titolo)) },
             text = { Text(stringResource(R.string.cancellazione_definitiva)) },
             confirmButton = {
                 TextButton(onClick = { close(); viewModel.delete() }) { Text(stringResource(R.string.cancella)) }
@@ -280,6 +289,20 @@ fun MovementFormScreen(
             selectedId = viewModel.walletId,
             showBalances = false,
             onChoose = { id -> close(); viewModel.onWalletChosen(id) },
+            onDismiss = close,
+        )
+        MovementDialog.FROM -> WalletPickerDialog(
+            wallets = viewModel.selectableWallets,
+            selectedId = viewModel.fromWalletId,
+            showBalances = false,
+            onChoose = { id -> close(); viewModel.onFromWalletChosen(id) },
+            onDismiss = close,
+        )
+        MovementDialog.TO -> WalletPickerDialog(
+            wallets = viewModel.selectableWallets,
+            selectedId = viewModel.toWalletId,
+            showBalances = false,
+            onChoose = { id -> close(); viewModel.onToWalletChosen(id) },
             onDismiss = close,
         )
         MovementDialog.DATE -> {
@@ -338,25 +361,25 @@ private fun PickerField(
     }
 }
 
-/** RB-TRX-09: fino a 5 suggerimenti, "descrizione · categoria" oppure la sola descrizione. */
+/** RB-TRX-09, RB-TRF-11: fino a 5 suggerimenti sotto il campo Descrizione. */
 @Composable
-private fun Suggestions(suggestions: List<Suggestion>, onChoose: (Suggestion) -> Unit) {
+private fun Suggestions(labels: List<String>, onChoose: (Int) -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column {
-            suggestions.forEachIndexed { index, suggestion ->
+            labels.forEachIndexed { index, label ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Text(
-                    text = listOfNotNull(suggestion.description, suggestion.categoryLabel).joinToString(" · "),
+                    text = label,
                     style = MaterialTheme.typography.bodyLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(role = Role.Button) { onChoose(suggestion) }
+                        .clickable(role = Role.Button) { onChoose(index) }
                         .heightIn(min = 48.dp)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 )
@@ -452,5 +475,44 @@ private fun CategoryChoiceRow(category: Category, name: String, indented: Boolea
     ) {
         Avatar(category.name, category.icon, category.colorId, size = if (indented) 32.dp else 40.dp)
         Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private fun titleRes(viewModel: MovementFormViewModel): Int = when {
+    viewModel.isTransfer -> if (viewModel.isNew) R.string.trasferimento_nuovo else R.string.trasferimento_modifica
+    else -> if (viewModel.isNew) R.string.transazione_nuova else R.string.transazione_modifica
+}
+
+/**
+ * Tipo, in cima al modulo (D-TRX-04, §6.3): Uscita, Entrata, Trasferimento. La voce Rimborso
+ * arriva con la tappa B6.
+ */
+@Composable
+private fun TypeChoice(viewModel: MovementFormViewModel) {
+    val options = listOf(
+        MovementType.EXPENSE to R.string.tipo_uscita,
+        MovementType.INCOME to R.string.tipo_entrata,
+        MovementType.TRANSFER to R.string.tipo_trasferimento,
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { index, (type, label) ->
+                SegmentedButton(
+                    selected = viewModel.type == type,
+                    onClick = { viewModel.onTypeChange(type) },
+                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                    enabled = !viewModel.readOnly && (type != MovementType.TRANSFER || viewModel.transferAvailable),
+                    icon = {},
+                    label = { Text(stringResource(label), maxLines = 1, softWrap = false) },
+                )
+            }
+        }
+        if (!viewModel.transferAvailable) {
+            Text(
+                stringResource(R.string.trasferimento_servono_due),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }

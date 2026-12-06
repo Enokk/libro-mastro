@@ -64,7 +64,7 @@ class MovementRepositoryTest {
     private fun draft(
         amount: Long?, categoryId: Long?, walletId: Long?, type: MovementType = MovementType.EXPENSE,
         description: String = "", date: LocalDate = today, note: String = "",
-    ) = MovementDraft(type, amount, description, categoryId, walletId, date, note)
+    ) = MovementDraft(type, amount, description, categoryId, walletId, null, date, note)
 
     /** Salva un movimento valido e ne restituisce l'identificativo; ogni inserimento è "più recente" del precedente. */
     private suspend fun add(
@@ -316,5 +316,206 @@ class MovementRepositoryTest {
         add(1, spesa, conto, date = today.plusDays(5))
         assertFalse(wallets.delete(conto))
         assertTrue(wallets.archive(conto))
+    }
+
+    // --- Trasferimenti (tappa B5) ---
+
+    private suspend fun transfer(
+        amount: Long, from: Long, to: Long, description: String = "", date: LocalDate = today,
+    ): Long {
+        val saved = repository.save(
+            null, MovementDraft(MovementType.TRANSFER, amount, description, null, from, to, date, ""), now = clock++,
+        )
+        assertEquals(SaveMovementResult.SAVED, saved.result)
+        return saved.id!!
+    }
+
+    private fun transferDraft(amount: Long?, from: Long?, to: Long?) =
+        MovementDraft(MovementType.TRANSFER, amount, "", null, from, to, today, "")
+
+    // RB-TRF-02: Conto 1.000,00 e Contanti 50,00; 200,00 da Conto a Contanti → 800,00 e 250,00.
+    // RB-TRF-03: contano entrambi nel totale → il totale non cambia.
+    @Test
+    fun transfer_movesTheAmountBetweenTheTwoBalances() = runTest {
+        val conto = wallet("Conto", balance = 1_000_00)
+        val contanti = wallet("Contanti", balance = 50_00)
+        val before = total(allWallets())
+        transfer(200_00, conto, contanti)
+        assertEquals(800_00L, balance(conto))
+        assertEquals(250_00L, balance(contanti))
+        assertEquals(before, total(allWallets()))
+    }
+
+    // RB-TRF-03: 100,00 da Conto (conta) a Salvadanaio (non conta) → totale −100,00; al contrario, +50,00.
+    @Test
+    fun transfer_changesTheTotalOnlyWhenOneWalletDoesNotCount() = runTest {
+        val conto = wallet("Conto", balance = 1_000_00)
+        val salvadanaio = wallet("Salvadanaio", balance = 300_00, counts = false)
+        assertEquals(1_000_00L, total(allWallets()))
+        transfer(100_00, conto, salvadanaio)
+        assertEquals(900_00L, total(allWallets()))
+        transfer(50_00, salvadanaio, conto)
+        assertEquals(950_00L, total(allWallets()))
+        assertEquals(350_00L, balance(salvadanaio))
+    }
+
+    // RB-TRX-04 vale anche per i trasferimenti: uno futuro non tocca i saldi fino al suo giorno.
+    @Test
+    fun transfer_inTheFuture_doesNotCountYet() = runTest {
+        val conto = wallet("Conto", balance = 100_00)
+        val contanti = wallet("Contanti")
+        transfer(40_00, conto, contanti, date = today.plusDays(2))
+        assertEquals(100_00L, balance(conto))
+        assertEquals(0L, balance(contanti))
+        assertTrue(list(conto).single().future)
+    }
+
+    // RB-TRF-01: origine e destinazione obbligatorie, diverse e attive; importo come per le transazioni.
+    @Test
+    fun transfer_needsTwoDifferentActiveWallets() = runTest {
+        val conto = wallet("Conto")
+        val contanti = wallet("Contanti")
+        val vecchio = wallet("Vecchio")
+        add(1, category("Spesa"), vecchio)
+        wallets.archive(vecchio)
+
+        assertEquals(SaveMovementResult.AMOUNT_INVALID, repository.save(null, transferDraft(0, conto, contanti)).result)
+        assertEquals(SaveMovementResult.AMOUNT_INVALID, repository.save(null, transferDraft(null, conto, contanti)).result)
+        assertEquals(SaveMovementResult.WALLET_INVALID, repository.save(null, transferDraft(10, null, contanti)).result)
+        assertEquals(SaveMovementResult.TO_WALLET_INVALID, repository.save(null, transferDraft(10, conto, null)).result)
+        assertEquals(SaveMovementResult.TO_WALLET_INVALID, repository.save(null, transferDraft(10, conto, conto)).result)
+        assertEquals(SaveMovementResult.WALLET_INVALID, repository.save(null, transferDraft(10, vecchio, conto)).result)
+        assertEquals(SaveMovementResult.TO_WALLET_INVALID, repository.save(null, transferDraft(10, conto, vecchio)).result)
+        assertEquals(SaveMovementResult.SAVED, repository.save(null, transferDraft(10, conto, contanti)).result)
+    }
+
+    // RB-TRF-05 e RB-TRF-06: una riga nella vista dell'origine ("A …", −) e una in quella della
+    // destinazione ("Da …", +), nella posizione della sua data insieme alle transazioni.
+    @Test
+    fun transfer_appearsInBothWalletViews() = runTest {
+        val conto = wallet("Conto BPM")
+        val contanti = wallet("Contanti")
+        val altro = wallet("Altro")
+        val spesa = category("Spesa")
+        add(5_00, spesa, conto, description = "ieri", date = today.minusDays(1))
+        val id = transfer(200_00, conto, contanti, description = "Prelievo")
+        add(3_00, spesa, contanti, description = "caffè")
+
+        val fromSide = list(conto)
+        assertEquals(listOf("Prelievo", "ieri"), fromSide.map { it.description })
+        assertTrue(fromSide[0].isTransfer)
+        assertEquals("Contanti", fromSide[0].otherWalletName)
+        assertFalse(fromSide[0].incoming)
+        assertFalse(fromSide[1].isTransfer)
+
+        val toSide = list(contanti)
+        assertEquals(listOf("caffè", "Prelievo"), toSide.map { it.description })
+        assertEquals(id, toSide[1].id)
+        assertEquals("Conto BPM", toSide[1].otherWalletName)
+        assertTrue(toSide[1].incoming)
+        assertEquals(200_00L, toSide[1].amount)
+
+        assertTrue(list(altro).isEmpty())
+    }
+
+    // RB-TRF-09: un prelievo registrato come uscita di 200,00 dal Conto diventa un trasferimento
+    // "Da Conto, A Contanti": il saldo del Conto resta uguale, quello dei Contanti sale di 200,00.
+    @Test
+    fun changingAnExpenseIntoATransfer_keepsTheOriginBalance() = runTest {
+        val conto = wallet("Conto", balance = 1_000_00)
+        val contanti = wallet("Contanti")
+        val varie = category("Varie")
+        val id = add(200_00, varie, conto, description = "Prelievo")
+        assertEquals(800_00L, balance(conto))
+
+        val saved = repository.save(
+            id, MovementDraft(MovementType.TRANSFER, 200_00, "Prelievo", null, conto, contanti, today, ""),
+        )
+        assertEquals(SaveMovementResult.SAVED, saved.result)
+        assertEquals(id, saved.id)
+        assertEquals(800_00L, balance(conto))
+        assertEquals(200_00L, balance(contanti))
+        val stored = repository.get(id)!!
+        assertEquals(MovementType.TRANSFER, stored.type)
+        assertNull(stored.categoryId)
+        assertEquals(contanti, stored.toWalletId)
+        // La categoria non risulta più usata.
+        assertTrue(repository.recentCategoryIds(CategoryType.EXPENSE).isEmpty())
+
+        // E ritorno: da trasferimento a entrata sui Contanti (RB-TRF-09), come inserita così dall'inizio (RB-TRX-11).
+        val stipendio = category("Stipendio", CategoryType.INCOME)
+        repository.save(id, draft(200_00, stipendio, contanti, MovementType.INCOME))
+        assertEquals(1_000_00L, balance(conto))
+        assertEquals(200_00L, balance(contanti))
+        assertNull(repository.get(id)!!.toWalletId)
+        assertTrue(list(conto).isEmpty())
+    }
+
+    // RB-TRF-10: con origine o destinazione archiviata il trasferimento è di sola lettura, anche visto
+    // dall'altro portafoglio; riattivando torna modificabile.
+    @Test
+    fun transferTouchingAnArchivedWallet_isReadOnly() = runTest {
+        val conto = wallet("Conto", balance = 100_00)
+        val vecchio = wallet("Vecchio")
+        val terzo = wallet("Terzo")
+        val id = transfer(30_00, conto, vecchio)
+        assertTrue(wallets.archive(vecchio))
+
+        assertTrue(repository.get(id)!!.readOnly)
+        assertEquals(SaveMovementResult.READ_ONLY, repository.save(id, transferDraft(30_00, conto, terzo)).result)
+        assertFalse(repository.delete(id))
+        assertEquals(70_00L, balance(conto))
+
+        wallets.reactivate(vecchio)
+        assertFalse(repository.get(id)!!.readOnly)
+        assertEquals(SaveMovementResult.SAVED, repository.save(id, transferDraft(30_00, conto, terzo)).result)
+        assertEquals(0L, balance(vecchio))
+        assertEquals(30_00L, balance(terzo))
+        assertTrue(repository.delete(id))
+        assertEquals(100_00L, balance(conto))
+    }
+
+    // RB-WAL-06: un portafoglio che è solo destinazione di un trasferimento ha movimenti: non si cancella.
+    @Test
+    fun walletThatOnlyReceivedATransfer_cannotBeDeleted() = runTest {
+        val conto = wallet("Conto")
+        val contanti = wallet("Contanti")
+        val id = transfer(10_00, conto, contanti)
+        assertFalse(wallets.delete(contanti))
+        assertTrue(repository.delete(id))
+        assertTrue(wallets.delete(contanti))
+    }
+
+    // RB-TRF-11: coppie descrizione · portafogli senza ripetizioni, dal più recente; solo trasferimenti;
+    // esclusi quello in modifica e quelli che toccano un portafoglio archiviato.
+    @Test
+    fun transferUses_comeFromOtherTransfers_withoutArchivedWallets() = runTest {
+        val conto = wallet("Conto")
+        val contanti = wallet("Contanti")
+        val vecchio = wallet("Vecchio")
+        add(1, category("Varie"), conto, description = "Prelievo uscita")
+        transfer(1, conto, contanti, description = "Prelievo")
+        val paghetta = transfer(1, conto, vecchio, description = "Paghetta")
+        transfer(1, contanti, conto, description = "Prelievo")
+        transfer(1, conto, contanti, description = "Prelievo")
+        transfer(1, conto, contanti)
+
+        assertEquals(
+            listOf(
+                TransferUse("Prelievo", conto, contanti),
+                TransferUse("Prelievo", contanti, conto),
+                TransferUse("Paghetta", conto, vecchio),
+            ),
+            repository.transferUses(excludeId = null),
+        )
+        assertEquals(2, repository.transferUses(excludeId = paghetta).size)
+        // I suggerimenti delle uscite non pescano dai trasferimenti.
+        assertEquals(listOf("Prelievo uscita"), repository.descriptionUses(CategoryType.EXPENSE, null).map { it.description })
+
+        wallets.archive(vecchio)
+        assertEquals(
+            listOf(TransferUse("Prelievo", conto, contanti), TransferUse("Prelievo", contanti, conto)),
+            repository.transferUses(excludeId = null),
+        )
     }
 }

@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -45,11 +47,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enokk.libromastro.R
-import io.github.enokk.libromastro.data.db.MovementType
 import io.github.enokk.libromastro.format.formatAmount
 import io.github.enokk.libromastro.format.formatShortDate
 import io.github.enokk.libromastro.movement.MovementItem
@@ -229,11 +231,17 @@ private fun MovementList(
 @Composable
 private fun MovementRowItem(movement: MovementItem, onClick: () -> Unit) {
     val colors = LibroMastroTheme.movementColors
-    val income = movement.type == MovementType.INCOME
     val amountColor = when {
         movement.future -> colors.future
-        income -> colors.income
+        movement.isTransfer -> colors.transfer
+        movement.incoming -> colors.income
         else -> colors.expense
+    }
+    // RB-TRF-06: nella vista Portafoglio dell'origine "A <destinazione>", in quella della destinazione "Da <origine>".
+    val title = when {
+        !movement.isTransfer -> movement.categoryName
+        movement.incoming -> stringResource(R.string.trasferimento_da, movement.otherWalletName.orEmpty())
+        else -> stringResource(R.string.trasferimento_a, movement.otherWalletName.orEmpty())
     }
     Row(
         modifier = Modifier
@@ -245,10 +253,14 @@ private fun MovementRowItem(movement: MovementItem, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Avatar(movement.categoryName, movement.categoryIcon, movement.categoryColorId)
+        if (movement.isTransfer) {
+            TransferAvatar()
+        } else {
+            Avatar(movement.categoryName, movement.categoryIcon, movement.categoryColorId)
+        }
         Column(Modifier.weight(1f)) {
             Text(
-                movement.categoryName,
+                title,
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -265,7 +277,7 @@ private fun MovementRowItem(movement: MovementItem, onClick: () -> Unit) {
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                (if (income) "+" else "−") + formatAmount(movement.amount),
+                (if (movement.incoming) "+" else "−") + formatAmount(movement.amount),
                 style = MaterialTheme.typography.bodyLarge,
                 color = amountColor,
                 maxLines = 1,
@@ -289,6 +301,25 @@ private fun MovementRowItem(movement: MovementItem, onClick: () -> Unit) {
                 )
             }
         }
+    }
+}
+
+/** RB-TRF-06: l'icona fissa del trasferimento, nel colore dedicato (D-TRF-04). */
+@Composable
+private fun TransferAvatar() {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .background(LibroMastroTheme.movementColors.transfer, CircleShape)
+            .clearAndSetSemantics {},
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_swap_horiz),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.size(24.dp),
+        )
     }
 }
 

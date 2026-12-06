@@ -16,9 +16,11 @@ enum class SaveMovementResult {
     AMOUNT_INVALID,
     /** Manca la categoria, o non è del tipo scelto come verso (RB-TRX-02). */
     CATEGORY_INVALID,
-    /** Manca il portafoglio, o è archiviato (RB-TRX-03). */
+    /** Manca il portafoglio (per un trasferimento: l'origine), o è archiviato (RB-TRX-03, RB-TRF-01). */
     WALLET_INVALID,
-    /** RB-WAL-05: la transazione sta su un portafoglio archiviato. */
+    /** Trasferimento: manca la destinazione, è archiviata o è uguale all'origine (RB-TRF-01). */
+    TO_WALLET_INVALID,
+    /** RB-WAL-05, RB-TRF-10: il movimento tocca un portafoglio archiviato. */
     READ_ONLY,
 }
 
@@ -26,17 +28,16 @@ data class SavedMovement(val result: SaveMovementResult, val id: Long? = null)
 
 const val RECENT_CATEGORIES_MAX = 5
 
-/** Tutte le operazioni sulle transazioni, con le regole RB-TRX del documento funzionale. */
+/** Tutte le operazioni sui movimenti, con le regole RB-TRX e RB-TRF del documento funzionale. */
 class MovementRepository(private val db: LibroMastroDatabase) {
     private val dao = db.movementDao()
 
     /** I primi [limit] movimenti di un portafoglio, nell'ordine dell'elenco. */
     fun walletMovements(walletId: Long, today: LocalDate, limit: Int): Flow<List<MovementItem>> =
-        dao.observeForWallet(walletId, limit).map { rows -> rows.map { it.toItem(today) } }
+        dao.observeForWallet(walletId, limit).map { rows -> rows.map { it.toItem(walletId, today) } }
 
     suspend fun get(id: Long): Movement? {
         val entity = dao.getById(id) ?: return null
-        val wallet = db.walletDao().getById(entity.walletId)
         return Movement(
             id = entity.id,
             type = entity.type,
@@ -44,11 +45,16 @@ class MovementRepository(private val db: LibroMastroDatabase) {
             description = entity.description,
             categoryId = entity.categoryId,
             walletId = entity.walletId,
+            toWalletId = entity.toWalletId,
             date = LocalDate.ofEpochDay(entity.date),
             note = entity.note,
-            readOnly = wallet?.archived == true,
+            readOnly = touchesArchivedWallet(entity),
         )
     }
+
+    /** RB-WAL-05, RB-TRF-10: basta che uno dei portafogli del movimento sia archiviato. */
+    private suspend fun touchesArchivedWallet(entity: MovementEntity): Boolean =
+        listOfNotNull(entity.walletId, entity.toWalletId).any { db.walletDao().getById(it)?.archived == true }
 
     /** RB-CAT-08. I rimborsi non contano: [type] è solo uscita o entrata. */
     suspend fun recentCategoryIds(type: CategoryType): List<Long> =
@@ -58,33 +64,52 @@ class MovementRepository(private val db: LibroMastroDatabase) {
     suspend fun descriptionUses(type: CategoryType, excludeId: Long?): List<DescriptionUse> =
         dao.descriptionUses(type.toMovementType(), excludeId ?: -1).map { DescriptionUse(it.description, it.categoryId) }
 
+    /** RB-TRF-11: da dove pescano i suggerimenti di un trasferimento. */
+    suspend fun transferUses(excludeId: Long?): List<TransferUse> =
+        dao.transferUses(excludeId ?: -1).map { TransferUse(it.description, it.fromWalletId, it.toWalletId) }
+
     /**
-     * Crea ([id] null) o modifica una transazione dopo i controlli di RB-TRX-01…03.
-     * Il momento di inserimento resta quello del primo salvataggio (§5.2).
+     * Crea ([id] null) o modifica un movimento dopo i controlli di RB-TRX-01…03 e RB-TRF-01.
+     * Il tipo può cambiare (RB-TRF-09); il momento di inserimento resta quello del primo
+     * salvataggio (§5.2).
      */
     suspend fun save(id: Long?, draft: MovementDraft, now: Long = System.currentTimeMillis()): SavedMovement =
         db.withWriteTransaction {
             val existing = id?.let { dao.getById(it) }
-            if (existing != null && db.walletDao().getById(existing.walletId)?.archived == true) {
+            if (existing != null && touchesArchivedWallet(existing)) {
                 return@withWriteTransaction SavedMovement(SaveMovementResult.READ_ONLY)
             }
             val amount = draft.amount
             if (amount == null || !isValidAmount(amount)) {
                 return@withWriteTransaction SavedMovement(SaveMovementResult.AMOUNT_INVALID)
             }
-            val categoryType = when (draft.type) {
-                MovementType.EXPENSE -> CategoryType.EXPENSE
-                MovementType.INCOME -> CategoryType.INCOME
-                // Rimborsi e trasferimenti arrivano con le tappe B5 e B6.
-                else -> return@withWriteTransaction SavedMovement(SaveMovementResult.CATEGORY_INVALID)
+
+            var categoryId: Long? = null
+            var toWalletId: Long? = null
+            when (draft.type) {
+                MovementType.EXPENSE, MovementType.INCOME -> {
+                    val expected = if (draft.type == MovementType.EXPENSE) CategoryType.EXPENSE else CategoryType.INCOME
+                    val category = draft.categoryId?.let { db.categoryDao().getById(it) }
+                    if (category == null || category.type != expected) {
+                        return@withWriteTransaction SavedMovement(SaveMovementResult.CATEGORY_INVALID)
+                    }
+                    categoryId = category.id
+                }
+                MovementType.TRANSFER -> Unit
+                // I rimborsi arrivano con la tappa B6.
+                MovementType.REFUND -> return@withWriteTransaction SavedMovement(SaveMovementResult.CATEGORY_INVALID)
             }
-            val category = draft.categoryId?.let { db.categoryDao().getById(it) }
-            if (category == null || category.type != categoryType) {
-                return@withWriteTransaction SavedMovement(SaveMovementResult.CATEGORY_INVALID)
-            }
+
             val wallet = draft.walletId?.let { db.walletDao().getById(it) }
             if (wallet == null || wallet.archived) {
                 return@withWriteTransaction SavedMovement(SaveMovementResult.WALLET_INVALID)
+            }
+            if (draft.type == MovementType.TRANSFER) {
+                val destination = draft.toWalletId?.let { db.walletDao().getById(it) }
+                if (destination == null || destination.archived || destination.id == wallet.id) {
+                    return@withWriteTransaction SavedMovement(SaveMovementResult.TO_WALLET_INVALID)
+                }
+                toWalletId = destination.id
             }
 
             val description = cleanDescription(draft.description).take(MOVEMENT_DESCRIPTION_MAX)
@@ -94,7 +119,7 @@ class MovementRepository(private val db: LibroMastroDatabase) {
                     MovementEntity(
                         type = draft.type, amount = amount, description = description, note = note,
                         date = draft.date.toEpochDay(), accrualDate = null, walletId = wallet.id,
-                        toWalletId = null, categoryId = category.id, createdAt = now,
+                        toWalletId = toWalletId, categoryId = categoryId, createdAt = now,
                     ),
                 )
             } else {
@@ -102,7 +127,7 @@ class MovementRepository(private val db: LibroMastroDatabase) {
                     existing.copy(
                         type = draft.type, amount = amount, description = description, note = note,
                         date = draft.date.toEpochDay(), accrualDate = null, walletId = wallet.id,
-                        toWalletId = null, categoryId = category.id,
+                        toWalletId = toWalletId, categoryId = categoryId,
                     ),
                 )
                 existing.id
@@ -110,10 +135,10 @@ class MovementRepository(private val db: LibroMastroDatabase) {
             SavedMovement(SaveMovementResult.SAVED, savedId)
         }
 
-    /** Cancellazione definitiva (D-TRX-10); non vale per le transazioni di un portafoglio archiviato. */
+    /** Cancellazione definitiva (D-TRX-10); non vale per i movimenti che toccano un portafoglio archiviato. */
     suspend fun delete(id: Long): Boolean = db.withWriteTransaction {
         val existing = dao.getById(id) ?: return@withWriteTransaction true
-        if (db.walletDao().getById(existing.walletId)?.archived == true) return@withWriteTransaction false
+        if (touchesArchivedWallet(existing)) return@withWriteTransaction false
         dao.deleteById(id)
         true
     }
@@ -122,9 +147,12 @@ class MovementRepository(private val db: LibroMastroDatabase) {
 private fun CategoryType.toMovementType() =
     if (this == CategoryType.EXPENSE) MovementType.EXPENSE else MovementType.INCOME
 
-private fun MovementRow.toItem(today: LocalDate): MovementItem {
+/** [viewWalletId]: il portafoglio della vista, che decide verso e titolo di un trasferimento (RB-TRF-06). */
+private fun MovementRow.toItem(viewWalletId: Long, today: LocalDate): MovementItem {
     val day = LocalDate.ofEpochDay(date)
     val name = categoryName.orEmpty()
+    val transfer = type == MovementType.TRANSFER
+    val isOrigin = walletId == viewWalletId
     return MovementItem(
         id = id,
         type = type,
@@ -134,6 +162,8 @@ private fun MovementRow.toItem(today: LocalDate): MovementItem {
         categoryName = if (parentName == null) name else "$parentName › $name",
         categoryIcon = categoryIcon,
         categoryColorId = categoryColor ?: 0,
+        otherWalletName = if (!transfer) null else if (isOrigin) toName else fromName,
+        incoming = if (transfer) !isOrigin else type == MovementType.INCOME || type == MovementType.REFUND,
         future = day.isAfter(today),
     )
 }

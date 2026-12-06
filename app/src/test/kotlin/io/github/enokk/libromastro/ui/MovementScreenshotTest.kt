@@ -95,7 +95,14 @@ class MovementScreenshotTest {
     }
 
     @After
-    fun tearDown() = db.close()
+    fun tearDown() {
+        // Si lasciano finire le letture ancora in corso dei moduli prima di chiudere la base dati.
+        repeat(5) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        db.close()
+    }
 
     @OptIn(ExperimentalRoborazziApi::class)
     private fun shot(name: String) = captureScreenRoboImage("build/schermate/$name.png")
@@ -126,7 +133,7 @@ class MovementScreenshotTest {
         amount: Long, categoryId: Long, walletId: Long, description: String = "",
         date: LocalDate = today, type: MovementType = MovementType.EXPENSE,
     ): Long = runBlocking {
-        movements.save(null, MovementDraft(type, amount, description, categoryId, walletId, date, ""), now = clock++).id!!
+        movements.save(null, MovementDraft(type, amount, description, categoryId, walletId, null, date, ""), now = clock++).id!!
     }
 
     private class Sample(
@@ -300,7 +307,7 @@ class MovementScreenshotTest {
         val viewModel = showForm(walletId = s.conto)
         assertEquals(s.conto, viewModel.walletId)
         assertEquals(today, viewModel.date)
-        assertEquals(EXPENSE, viewModel.type)
+        assertEquals(MovementType.EXPENSE, viewModel.type)
         assertNull(viewModel.categoryId)
         assertFalse(viewModel.isDirty)
     }
@@ -323,7 +330,7 @@ class MovementScreenshotTest {
         val viewModel = showForm(movementId = s.esselunga)
         assertEquals("Casa › Spesa", viewModel.categoryName)
         assertEquals(listOf("Bar", "Casa", "Salute"), viewModel.categoryTree.map { it.main.name })
-        compose.runOnUiThread { viewModel.onTypeChange(INCOME) }
+        compose.runOnUiThread { viewModel.onTypeChange(MovementType.INCOME) }
         await { viewModel.recentCategories.map { it.second } == listOf("Stipendio") }
         assertNull(viewModel.categoryId)
         assertEquals(listOf("Stipendio"), viewModel.categoryTree.map { it.main.name })
@@ -386,7 +393,7 @@ class MovementScreenshotTest {
         await { labels(viewModel) == listOf("Affitto · Casa") }
 
         // Cambio di tipo: nessun suggerimento finché non si riscrive; poi pescano dalle entrate.
-        compose.runOnUiThread { viewModel.onTypeChange(INCOME) }
+        compose.runOnUiThread { viewModel.onTypeChange(MovementType.INCOME) }
         assertTrue(viewModel.suggestions.isEmpty())
         type(viewModel, "nov")
         await { labels(viewModel) == listOf("Novembre · Stipendio") }
@@ -443,5 +450,269 @@ class MovementScreenshotTest {
 
         runBlocking { wallets.archive(s.contanti) }
         await { again.state.value?.wallet?.id == s.conto }
+    }
+
+    // --- Trasferimenti (tappa B5) ---
+
+    private fun transfer(amount: Long, from: Long, to: Long, description: String = "", date: LocalDate = today): Long =
+        runBlocking {
+            movements.save(
+                null, MovementDraft(MovementType.TRANSFER, amount, description, null, from, to, date, ""), now = clock++,
+            ).id!!
+        }
+
+    private class TransferSample(val conto: Long, val contanti: Long, val salvadanaio: Long, val prelievo: Long)
+
+    /** I trasferimenti degli esempi di RB-TRF-11, più qualche transazione. */
+    private fun transferSample(): TransferSample {
+        val s = sample()
+        val salvadanaio = wallet("Salvadanaio", "savings", 9)
+        val prelievo = transfer(200_00, s.conto, s.contanti, "Prelievo", today)
+        transfer(20_00, s.conto, salvadanaio, "Paghetta", today.minusDays(2))
+        transfer(150_00, s.conto, s.contanti, "", today.plusDays(2))
+        return TransferSample(s.conto, s.contanti, salvadanaio, prelievo)
+    }
+
+    private fun transferLabels(viewModel: MovementFormViewModel) =
+        viewModel.transferSuggestions.map { "${it.description} · ${it.walletsLabel}" }
+
+    private fun toTransfer(viewModel: MovementFormViewModel) =
+        compose.runOnUiThread { viewModel.onTypeChange(MovementType.TRANSFER) }
+
+    @Test
+    fun view_withTransfers_origin_light() { showView(viewState(transferSample().conto)); shot("vista-trasferimenti-origine-chiaro") }
+
+    @Test @Config(qualifiers = DARK)
+    fun view_withTransfers_origin_dark() { showView(viewState(transferSample().conto)); shot("vista-trasferimenti-origine-scuro") }
+
+    @Test
+    fun view_withTransfers_destination_light() {
+        showView(viewState(transferSample().contanti))
+        shot("vista-trasferimenti-destinazione-chiaro")
+    }
+
+    @Test
+    fun form_newTransfer_light() {
+        val s = transferSample()
+        val viewModel = showForm(walletId = s.conto)
+        toTransfer(viewModel)
+        compose.waitForIdle()
+        compose.onNodeWithText("Nuovo trasferimento").assertIsDisplayed()
+        shot("trasferimento-nuovo-chiaro")
+    }
+
+    @Test @Config(qualifiers = DARK)
+    fun form_editTransfer_dark() {
+        val s = transferSample()
+        showForm(movementId = s.prelievo)
+        compose.onNodeWithText("Modifica trasferimento").assertIsDisplayed()
+        shot("trasferimento-modifica-scuro")
+    }
+
+    @Test
+    fun form_transferErrorsAndSuggestions_light() {
+        val s = transferSample()
+        val viewModel = showForm()
+        toTransfer(viewModel)
+        compose.onNodeWithText("Salva").performClick()
+        await { viewModel.fromError }
+        compose.onNodeWithContentDescription("Da: —. Scegli il portafoglio di origine").assertIsDisplayed()
+        compose.onNodeWithContentDescription("A: —. Scegli il portafoglio di destinazione").assertIsDisplayed()
+        compose.onNodeWithText("Descrizione").performTextInput("pre")
+        await { viewModel.transferSuggestions.isNotEmpty() }
+        compose.waitForIdle()
+        shot("trasferimento-errori-e-suggerimenti-chiaro")
+        compose.onNodeWithText("Prelievo · Conto BPM → Contanti").performClick()
+        compose.waitForIdle()
+        assertEquals(s.conto, viewModel.fromWalletId)
+        assertEquals(s.contanti, viewModel.toWalletId)
+        assertFalse(viewModel.fromError || viewModel.toError)
+    }
+
+    // §6.3: con un solo portafoglio attivo la voce Trasferimento non è selezionabile.
+    @Test
+    fun form_transferNeedsTwoWallets_light() {
+        val conto = wallet("Conto BPM", "account_balance", 6)
+        val viewModel = showForm(walletId = conto)
+        assertFalse(viewModel.transferAvailable)
+        toTransfer(viewModel)
+        assertEquals(MovementType.EXPENSE, viewModel.type)
+        compose.onNodeWithText("Servono almeno due portafogli").assertIsDisplayed()
+        shot("trasferimento-un-solo-portafoglio-chiaro")
+    }
+
+    // RB-TRF-07: dalla vista Portafoglio l'origine è quel portafoglio; passando prima da Entrata è la
+    // destinazione; dalla vista Totale sono vuote entrambe, salvo un portafoglio scelto a mano nell'uscita.
+    @Test
+    fun transfer_proposedWallets_followTheTypeChange() {
+        val s = transferSample()
+        val fromView = showForm(walletId = s.contanti)
+        toTransfer(fromView)
+        assertEquals(s.contanti, fromView.fromWalletId)
+        assertNull(fromView.toWalletId)
+
+        // Torno a Uscita, poi Entrata, poi Trasferimento: Contanti diventa la destinazione.
+        compose.runOnUiThread {
+            fromView.onTypeChange(MovementType.EXPENSE)
+            fromView.onTypeChange(MovementType.INCOME)
+            fromView.onTypeChange(MovementType.TRANSFER)
+        }
+        assertNull(fromView.fromWalletId)
+        assertEquals(s.contanti, fromView.toWalletId)
+    }
+
+    // RB-TRF-09: importo, data, descrizione e nota restano; la categoria si perde; i portafogli passano.
+    @Test
+    fun typeChange_keepsAmountDateDescriptionAndNote() {
+        val s = transferSample()
+        val viewModel = showForm()
+        val bar = runBlocking { categories.categories().first().first { it.name == "Bar" }.id }
+        compose.runOnUiThread {
+            viewModel.onAmountChange("200")
+            viewModel.onDescriptionChange("Prelievo")
+            viewModel.onNoteChange("bancomat")
+            viewModel.onDateChange(today.minusDays(3))
+            viewModel.onCategoryChosen(bar)
+            viewModel.onWalletChosen(s.conto)
+            viewModel.onTypeChange(MovementType.TRANSFER)
+        }
+        assertEquals("200", viewModel.amountText)
+        assertEquals("Prelievo", viewModel.description)
+        assertEquals("bancomat", viewModel.note)
+        assertEquals(today.minusDays(3), viewModel.date)
+        assertNull(viewModel.categoryId)
+        assertEquals(s.conto, viewModel.fromWalletId)
+        assertNull(viewModel.toWalletId)
+        // Cambiare tipo non fa comparire suggerimenti.
+        assertTrue(viewModel.transferSuggestions.isEmpty() && viewModel.suggestions.isEmpty())
+
+        compose.runOnUiThread {
+            viewModel.onToWalletChosen(s.contanti)
+            // Da Trasferimento a Entrata: la destinazione diventa il portafoglio, l'origine si perde.
+            viewModel.onTypeChange(MovementType.INCOME)
+        }
+        assertEquals(s.contanti, viewModel.walletId)
+        assertNull(viewModel.categoryId)
+        compose.runOnUiThread { viewModel.onTypeChange(MovementType.TRANSFER) }
+        assertNull(viewModel.fromWalletId)
+        assertEquals(s.contanti, viewModel.toWalletId)
+        // Da Trasferimento a Uscita: l'origine diventa il portafoglio.
+        compose.runOnUiThread {
+            viewModel.onFromWalletChosen(s.salvadanaio)
+            viewModel.onTypeChange(MovementType.EXPENSE)
+        }
+        assertEquals(s.salvadanaio, viewModel.walletId)
+        assertEquals("Prelievo", viewModel.description)
+    }
+
+    // RB-TRF-12: "Da Conto, A Contanti", in "Da" scelgo Contanti → "Da Contanti, A Conto";
+    // "Da Contanti, A vuoto", in "A" scelgo Contanti → "Da vuoto, A Contanti".
+    @Test
+    fun transfer_choosingTheOtherWallet_swapsTheTwoFields() {
+        val s = transferSample()
+        val viewModel = showForm(walletId = s.conto)
+        toTransfer(viewModel)
+        compose.runOnUiThread { viewModel.onToWalletChosen(s.contanti) }
+        compose.runOnUiThread { viewModel.onFromWalletChosen(s.contanti) }
+        assertEquals(s.contanti, viewModel.fromWalletId)
+        assertEquals(s.conto, viewModel.toWalletId)
+
+    }
+
+    @Test
+    fun transfer_choosingTheOtherWallet_canLeaveTheOriginEmpty() {
+        val s = transferSample()
+        val other = showForm(walletId = s.contanti)
+        toTransfer(other)
+        compose.runOnUiThread { other.onToWalletChosen(s.contanti) }
+        assertNull(other.fromWalletId)
+        assertEquals(s.contanti, other.toWalletId)
+    }
+
+    // RB-TRF-11: un campo riempito da un suggerimento non fa da filtro e un nuovo suggerimento lo sostituisce;
+    // un portafoglio già impostato non viene mai cambiato.
+    @Test
+    fun transferSuggestions_fillOnlyWhatIsNotSet() {
+        val s = transferSample()
+        // Dalla vista Totale: "Da" e "A" vuoti.
+        val viewModel = showForm()
+        toTransfer(viewModel)
+        type(viewModel, "pre")
+        await { transferLabels(viewModel) == listOf("Prelievo · Conto BPM → Contanti") }
+        compose.runOnUiThread { viewModel.onTransferSuggestionChosen(viewModel.transferSuggestions.single()) }
+        assertEquals(s.conto, viewModel.fromWalletId)
+        assertEquals(s.contanti, viewModel.toWalletId)
+
+        // Riscrivo: "Da" e "A" restano a schermo ma non filtrano.
+        type(viewModel, "pa")
+        await { transferLabels(viewModel) == listOf("Paghetta · Conto BPM → Salvadanaio") }
+        compose.runOnUiThread { viewModel.onTransferSuggestionChosen(viewModel.transferSuggestions.single()) }
+        assertEquals(s.conto, viewModel.fromWalletId)
+        assertEquals(s.salvadanaio, viewModel.toWalletId)
+
+        // Scelgo a mano "Da" = Contanti: ora è impostato e filtra; "A" (Salvadanaio) dopo la scelta conta come impostato.
+        compose.runOnUiThread { viewModel.onFromWalletChosen(s.contanti) }
+        type(viewModel, "pre")
+        await { viewModel.description == "pre" }
+        compose.waitForIdle()
+        assertTrue(viewModel.transferSuggestions.isEmpty())
+    }
+
+    // RB-TRF-11: dalla vista Portafoglio su Conto BPM "pa" riempie solo "A"; su Contanti "pre" non dà nulla;
+    // passando da Entrata, "A" = Contanti e "pre" riempie "Da".
+    @Test
+    fun transferSuggestions_respectTheWalletOfTheView() {
+        val s = transferSample()
+        val viewModel = showForm(walletId = s.contanti)
+        toTransfer(viewModel)
+        type(viewModel, "pre")
+        await { viewModel.description == "pre" }
+        compose.waitForIdle()
+        assertTrue(viewModel.transferSuggestions.isEmpty())
+
+        compose.runOnUiThread {
+            viewModel.onTypeChange(MovementType.EXPENSE)
+            viewModel.onTypeChange(MovementType.INCOME)
+            viewModel.onTypeChange(MovementType.TRANSFER)
+        }
+        type(viewModel, "prel")
+        await { transferLabels(viewModel) == listOf("Prelievo · Conto BPM → Contanti") }
+        compose.runOnUiThread { viewModel.onTransferSuggestionChosen(viewModel.transferSuggestions.single()) }
+        assertEquals(s.conto, viewModel.fromWalletId)
+        assertEquals(s.contanti, viewModel.toWalletId)
+    }
+
+    // RB-TRF-11: in modifica di un trasferimento salvato i suggerimenti sono solo quelli della stessa coppia
+    // e riempiono solo la descrizione.
+    @Test
+    fun transferSuggestions_inEdit_keepTheSavedWallets() {
+        val s = transferSample()
+        transfer(60_00, s.conto, s.contanti, "Bancomat")
+        transfer(10_00, s.contanti, s.conto, "Versamento banca")
+        val viewModel = showForm(movementId = s.prelievo)
+        type(viewModel, "ban")
+        await { transferLabels(viewModel) == listOf("Bancomat · Conto BPM → Contanti") }
+        compose.runOnUiThread { viewModel.onTransferSuggestionChosen(viewModel.transferSuggestions.single()) }
+        assertEquals("Bancomat", viewModel.description)
+        assertEquals(s.conto, viewModel.fromWalletId)
+        assertEquals(s.contanti, viewModel.toWalletId)
+    }
+
+    // Salvataggio di un trasferimento dal modulo: i due saldi si muovono (RB-TRF-02).
+    @Test
+    fun save_transferFromTheForm_movesTheBalances() {
+        val s = sample()
+        val viewModel = showForm(walletId = s.conto)
+        compose.runOnUiThread {
+            viewModel.onTypeChange(MovementType.TRANSFER)
+            viewModel.onAmountChange("100")
+            viewModel.onToWalletChosen(s.contanti)
+            viewModel.save()
+        }
+        await { viewModel.closed }
+        val all = runBlocking { wallets.wallets(today).first() }
+        // Conto: 1.250,00 + 1.500,00 − 650,00 − 54,30 − 1,20 − 18,90 = 2.025,60; Contanti: 80,00 − 12,00 = 68,00.
+        assertEquals(2_025_60L - 100_00L, all.first { it.id == s.conto }.balance)
+        assertEquals(68_00L + 100_00L, all.first { it.id == s.contanti }.balance)
     }
 }

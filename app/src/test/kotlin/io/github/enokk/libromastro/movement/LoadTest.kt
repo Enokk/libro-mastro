@@ -68,18 +68,38 @@ class LoadTest {
                 val amount = random.nextLong(1, 200_00)
                 // Sette movimenti su dieci stanno sul primo portafoglio.
                 val wallet = if (random.nextInt(10) < 7) walletIds[0] else walletIds[1 + random.nextInt(2)]
-                if (wallet == walletIds[0]) sum += if (income) amount else -amount
+                // Un movimento su quindici è un trasferimento verso un altro portafoglio.
+                val transferTo = if (index % 15 == 7) walletIds.filter { it != wallet }.random(random) else null
+                when {
+                    transferTo != null -> {
+                        if (wallet == walletIds[0]) sum -= amount
+                        if (transferTo == walletIds[0]) sum += amount
+                    }
+                    wallet == walletIds[0] -> sum += if (income) amount else -amount
+                }
                 db.movementDao().insert(
                     MovementEntity(
-                        type = if (income) MovementType.INCOME else MovementType.EXPENSE,
+                        type = when {
+                            transferTo != null -> MovementType.TRANSFER
+                            income -> MovementType.INCOME
+                            else -> MovementType.EXPENSE
+                        },
                         amount = amount,
-                        description = if (index % 9 == 0) "" else "Negozio ${random.nextInt(400)} di prova",
+                        description = when {
+                            index % 9 == 0 -> ""
+                            transferTo != null -> "Giroconto ${random.nextInt(40)} di prova"
+                            else -> "Negozio ${random.nextInt(400)} di prova"
+                        },
                         note = "",
                         date = today.minusDays(random.nextLong(0, 1_100)).toEpochDay(),
                         accrualDate = null,
                         walletId = wallet,
-                        toWalletId = null,
-                        categoryId = if (income) incomeIds.random(random) else expenseIds.random(random),
+                        toWalletId = transferTo,
+                        categoryId = when {
+                            transferTo != null -> null
+                            income -> incomeIds.random(random)
+                            else -> expenseIds.random(random)
+                        },
                         createdAt = index.toLong(),
                     ),
                 )
@@ -93,6 +113,7 @@ class LoadTest {
         val recent = repository.recentCategoryIds(CategoryType.EXPENSE)
         val uses = repository.descriptionUses(CategoryType.EXPENSE, null)
         val found = suggestions("negozio 12", uses, categories.categories().first(), null)
+        val transferFound = transferSuggestions("giroconto", repository.transferUses(null), mapOf(walletIds[0] to "Conto", walletIds[1] to "Contanti", walletIds[2] to "Carta"), walletIds[0], null)
         val millis = (System.nanoTime() - started) / 1_000_000
 
         assertEquals(1_000_00L + sum, balance)
@@ -100,6 +121,8 @@ class LoadTest {
         assertTrue(firstPage.zipWithNext().all { (a, b) -> !a.date.isBefore(b.date) })
         assertEquals(5, recent.size)
         assertEquals(5, found.size)
+        assertEquals(5, transferFound.size)
+        assertTrue(firstPage.any { it.isTransfer })
         println("RQ-05: saldo, prima pagina, usate di recente e suggerimenti su $total movimenti in $millis ms")
         assertTrue("Letture troppo lente: $millis ms", millis < 2_000)
 

@@ -136,4 +136,55 @@ class MovementRulesTest {
         val many = (1..8).map { DescriptionUse("Spesa $it", bar.id) }
         assertEquals((1..5).map { "Spesa $it · Bar" }, suggestions("spesa", many, categories, null).map { "${it.description} · ${it.categoryLabel}" })
     }
+
+    // --- RB-TRF-11: gli esempi del documento ---
+
+    private val conto = 1L
+    private val contanti = 2L
+    private val salvadanaio = 3L
+    private val walletNames = mapOf(conto to "Conto BPM", contanti to "Contanti", salvadanaio to "Salvadanaio")
+
+    /** Dal più recente. */
+    private val transfers = listOf(
+        TransferUse("Paghetta", conto, salvadanaio),
+        TransferUse("Prelievo", conto, contanti),
+        TransferUse("Bancomat", conto, contanti),
+        TransferUse("Versamento banca", contanti, conto),
+    )
+
+    private fun transferLabels(typed: String, from: Long? = null, to: Long? = null) =
+        transferSuggestions(typed, transfers, walletNames, from, to).map { "${it.description} · ${it.walletsLabel}" }
+
+    // "Da" e "A" vuoti: "pre" → "Prelievo · Conto BPM → Contanti".
+    @Test
+    fun transferSuggestions_withoutWallets_showDescriptionAndWallets() {
+        assertEquals(listOf("Prelievo · Conto BPM → Contanti"), transferLabels("pre"))
+        assertEquals(emptyList<String>(), transferLabels("p"))
+        assertEquals(listOf("Prelievo · Conto BPM → Contanti"), transferLabels("  PRÈ "))
+    }
+
+    // "Da" = Conto BPM: "pa" → "Paghetta · Conto BPM → Salvadanaio"; "Da" = Contanti: "pre" → nessuno.
+    @Test
+    fun transferSuggestions_areFilteredByTheOrigin() {
+        assertEquals(listOf("Paghetta · Conto BPM → Salvadanaio"), transferLabels("pa", from = conto))
+        assertEquals(emptyList<String>(), transferLabels("pre", from = contanti))
+    }
+
+    // "A" = Contanti: "pre" → "Prelievo · Conto BPM → Contanti".
+    @Test
+    fun transferSuggestions_areFilteredByTheDestination() {
+        assertEquals(listOf("Prelievo · Conto BPM → Contanti"), transferLabels("pre", to = contanti))
+        assertEquals(emptyList<String>(), transferLabels("pa", to = contanti))
+    }
+
+    // Entrambi impostati: solo i trasferimenti con la stessa coppia.
+    @Test
+    fun transferSuggestions_withBothWallets_keepOnlyTheSamePair() {
+        assertEquals(listOf("Bancomat · Conto BPM → Contanti"), transferLabels("ban", from = conto, to = contanti))
+        assertEquals(listOf("Versamento banca · Contanti → Conto BPM"), transferLabels("ban", from = contanti, to = conto))
+        assertEquals(
+            listOf("Bancomat · Conto BPM → Contanti", "Versamento banca · Contanti → Conto BPM"),
+            transferLabels("ban"),
+        )
+    }
 }
