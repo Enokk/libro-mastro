@@ -1,5 +1,53 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Libro Mastro</string>
-    <string name="versione">Versione %1$s</string>
+
+    <!-- Comuni -->
+    <string name="indietro">Indietro</string>
+    <string name="salva">Salva</string>
+    <string name="annulla">Annulla</string>
+    <string name="cancella">Cancella</string>
+    <string name="fatto">Fatto</string>
+    <string name="scartare_titolo">Scartare le modifiche?</string>
+    <string name="scarta">Scarta</string>
+    <string name="totale">Totale</string>
+
+    <!-- SCH-WAL-01 Gestione portafogli -->
+    <string name="portafogli_titolo">Portafogli</string>
+    <string name="portafogli_vuoto">Non hai ancora portafogli</string>
+    <string name="portafogli_crea_primo">Crea il primo portafoglio</string>
+    <string name="portafogli_nuovo">Nuovo portafoglio</string>
+    <string name="portafogli_archiviati">Archiviati</string>
+    <string name="portafoglio_non_conta">Non conta nel totale</string>
+    <string name="portafoglio_sposta">Sposta %1$s</string>
+    <string name="portafoglio_sposta_su">Sposta su</string>
+    <string name="portafoglio_sposta_giu">Sposta giù</string>
+
+    <!-- SCH-WAL-03 Nuovo / modifica portafoglio -->
+    <string name="portafoglio_modifica">Modifica portafoglio</string>
+    <string name="portafoglio_icona_colore">Scegli icona e colore</string>
+    <string name="campo_nome">Nome</string>
+    <string name="errore_nome_vuoto">Inserisci un nome</string>
+    <string name="errore_portafoglio_doppio">Esiste già un portafoglio con questo nome</string>
+    <string name="campo_saldo_iniziale">Saldo iniziale</string>
+    <string name="segno_positivo">Positivo</string>
+    <string name="segno_negativo">Negativo</string>
+    <string name="campo_conta_nel_totale">Conta nel totale</string>
+    <string name="campo_nota">Nota</string>
+    <string name="archivia">Archivia</string>
+    <string name="riattiva">Riattiva</string>
+    <string name="portafoglio_cancella_titolo">Vuoi cancellare questo portafoglio?</string>
+    <string name="cancellazione_definitiva">La cancellazione è definitiva.</string>
+    <string name="portafoglio_archivia_titolo">Archiviare questo portafoglio?</string>
+    <string name="portafoglio_archivia_effetti">Non potrai più sceglierlo e non riceverà nuovi movimenti. I suoi movimenti resteranno leggibili, ma non si potranno modificare né cancellare finché non lo riattivi. Se conta nel totale, il suo saldo resta nel totale.</string>
+    <string name="modifiche_non_salvate">Ci sono modifiche non salvate</string>
+    <string name="salva_e_archivia">Salva e archivia</string>
+    <string name="archivia_senza_salvare">Archivia senza salvare</string>
+    <string name="salva_e_riattiva">Salva e riattiva</string>
+    <string name="riattiva_senza_salvare">Riattiva senza salvare</string>
+
+    <!-- SCH-WAL-05 Scelta di icona e colore -->
+    <string name="scelta_colore">Colore</string>
+    <string name="scelta_icona">Icona</string>
+    <string name="nessuna_icona">Nessuna icona</string>
 </resources>

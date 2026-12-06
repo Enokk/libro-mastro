@@ -3,6 +3,7 @@
 
     <!-- RQ-02: i dati restano sul telefono, quindi nessun backup verso l'esterno. -->
     <application
+        android:name=".LibroMastroApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
