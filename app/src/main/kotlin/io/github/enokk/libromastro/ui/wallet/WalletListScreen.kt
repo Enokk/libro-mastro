@@ -22,6 +22,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -63,10 +64,23 @@ fun WalletListScreen(
     onNewWallet: () -> Unit,
     onOpenWallet: (Long) -> Unit,
     onReorder: (List<Long>) -> Unit,
+    /** Torna a Gestione (RB-NAV-04); null = nessuna freccia. */
+    onBack: (() -> Unit)? = null,
 ) {
     val isEmpty = state != null && state.active.isEmpty() && state.archived.isEmpty()
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.portafogli_titolo)) }) },
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.portafogli_titolo)) },
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.indietro))
+                        }
+                    }
+                },
+            )
+        },
         floatingActionButton = {
             if (state != null && !isEmpty) {
                 FloatingActionButton(onClick = onNewWallet) {

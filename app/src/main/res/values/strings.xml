@@ -50,4 +50,48 @@
     <string name="scelta_colore">Colore</string>
     <string name="scelta_icona">Icona</string>
     <string name="nessuna_icona">Nessuna icona</string>
+
+    <!-- SCH-NAV-01 Gestione -->
+    <string name="gestione_titolo">Gestione</string>
+    <string name="gestione_versione">Versione dell\'app</string>
+
+    <!-- SCH-CAT-01 Gestione categorie -->
+    <string name="categorie_titolo">Categorie</string>
+    <string name="categorie_uscite">Uscite</string>
+    <string name="categorie_entrate">Entrate</string>
+    <string name="categorie_vuoto_uscita">Non hai ancora categorie di uscita</string>
+    <string name="categorie_vuoto_entrata">Non hai ancora categorie di entrata</string>
+    <string name="categorie_crea_prima">Crea la prima categoria</string>
+    <string name="categoria_nuova">Nuova categoria</string>
+
+    <!-- SCH-CAT-03 Nuova / modifica categoria -->
+    <string name="categoria_modifica">Modifica categoria</string>
+    <string name="errore_categoria_doppia">Esiste già una categoria con questo nome</string>
+    <string name="campo_tipo">Tipo</string>
+    <string name="tipo_uscita">Uscita</string>
+    <string name="tipo_entrata">Entrata</string>
+    <string name="tipo_bloccato">Il tipo non si può cambiare: la categoria ha transazioni o sottocategorie.</string>
+    <string name="campo_madre">Categoria madre</string>
+    <string name="madre_nessuna">Nessuna (categoria principale)</string>
+    <string name="madre_bloccata">Ha sottocategorie: non può diventare una sottocategoria.</string>
+    <string name="categoria_cancella_titolo">Vuoi cancellare questa categoria?</string>
+    <plurals name="categoria_ha_sottocategorie">
+        <item quantity="one">Ha %d sottocategoria: cancellala o spostala prima</item>
+        <item quantity="other">Ha %d sottocategorie: cancellale o spostale prima</item>
+    </plurals>
+    <string name="categoria_sposta_titolo">Sposta le transazioni</string>
+    <plurals name="categoria_sposta_testo">
+        <item quantity="one">Questa categoria ha %d transazione. Scegli la categoria su cui spostarla.</item>
+        <item quantity="other">Questa categoria ha %d transazioni. Scegli la categoria su cui spostarle.</item>
+    </plurals>
+    <plurals name="categoria_sposta_manca_uscita">
+        <item quantity="one">Questa categoria ha %d transazione. Crea prima un\'altra categoria di uscita su cui spostarla.</item>
+        <item quantity="other">Questa categoria ha %d transazioni. Crea prima un\'altra categoria di uscita su cui spostarle.</item>
+    </plurals>
+    <plurals name="categoria_sposta_manca_entrata">
+        <item quantity="one">Questa categoria ha %d transazione. Crea prima un\'altra categoria di entrata su cui spostarla.</item>
+        <item quantity="other">Questa categoria ha %d transazioni. Crea prima un\'altra categoria di entrata su cui spostarle.</item>
+    </plurals>
+    <string name="sposta_e_cancella">Sposta e cancella</string>
+    <string name="ok">Ok</string>
 </resources>
