@@ -283,18 +283,34 @@ private fun MovementRowItem(movement: MovementItem, onClick: () -> Unit) {
                 maxLines = 1,
             )
             if (movement.future) {
-                Text(
-                    stringResource(R.string.movimento_previsto_il, formatShortDate(movement.date)),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
+                // RB-RMB-05: per un rimborso futuro "Rimborso · previsto il …", con la stessa etichetta degli altri.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (movement.isRefund) {
+                        Text(
+                            stringResource(R.string.rimborso_prefisso),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                    Text(
+                        stringResource(R.string.movimento_previsto_il, formatShortDate(movement.date)),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
             } else {
                 Text(
-                    formatShortDate(movement.date),
+                    // RB-RMB-05: la riga di un rimborso riporta sempre il giorno in cui i soldi sono arrivati.
+                    if (movement.isRefund) {
+                        stringResource(R.string.rimborso_ricevuto_il, formatShortDate(movement.date))
+                    } else {
+                        formatShortDate(movement.date)
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

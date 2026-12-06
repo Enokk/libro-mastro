@@ -715,4 +715,211 @@ class MovementScreenshotTest {
         assertEquals(2_025_60L - 100_00L, all.first { it.id == s.conto }.balance)
         assertEquals(68_00L + 100_00L, all.first { it.id == s.contanti }.balance)
     }
+
+    // --- Rimborsi (tappa B6) ---
+
+    private fun refund(
+        amount: Long, categoryId: Long, walletId: Long, description: String = "",
+        date: LocalDate = today, accrual: LocalDate? = null,
+    ): Long = runBlocking {
+        movements.save(
+            null, MovementDraft(MovementType.REFUND, amount, description, categoryId, walletId, null, date, "", accrual),
+            now = clock++,
+        ).id!!
+    }
+
+    private class RefundSample(val s: Sample, val giacca: Long)
+
+    /** Un rimborso arrivato con competenza a qualche giorno prima, uno dello stesso giorno e uno futuro. */
+    private fun refundSample(): RefundSample {
+        val s = sample()
+        val giacca = refund(27_15, s.spesa, s.conto, "Reso Esselunga", today, accrual = today.minusDays(2))
+        refund(9_00, s.bar, s.conto, "", today)
+        refund(80_00, s.casa, s.conto, "Conguaglio luce", today.plusDays(6), accrual = today.minusDays(20))
+        return RefundSample(s, giacca)
+    }
+
+    private fun toType(viewModel: MovementFormViewModel, type: MovementType) =
+        compose.runOnUiThread { viewModel.onTypeChange(type) }
+
+    @Test
+    fun view_withRefunds_light() { showView(viewState(refundSample().s.conto)); shot("vista-rimborsi-chiaro") }
+
+    @Test @Config(qualifiers = DARK)
+    fun view_withRefunds_dark() { showView(viewState(refundSample().s.conto)); shot("vista-rimborsi-scuro") }
+
+    @Test
+    fun form_newRefund_light() {
+        val s = sample()
+        val viewModel = showForm(walletId = s.conto)
+        toType(viewModel, MovementType.REFUND)
+        compose.waitForIdle()
+        compose.onNodeWithText("Nuovo rimborso").assertIsDisplayed()
+        shot("rimborso-nuovo-chiaro")
+    }
+
+    @Test @Config(qualifiers = DARK)
+    fun form_editRefund_dark() {
+        val r = refundSample()
+        val viewModel = showForm(movementId = r.giacca)
+        compose.onNodeWithText("Modifica rimborso").assertIsDisplayed()
+        assertEquals(today.minusDays(2), viewModel.accrualDate)
+        shot("rimborso-modifica-scuro")
+    }
+
+    // RB-RMB-03: gli esempi del documento. Nuovo rimborso → Competenza uguale alla Data; cambio la Data →
+    // la Competenza la segue; imposto la Competenza a un altro giorno e cambio la Data → la Competenza resta.
+    @Test
+    fun accrual_followsTheDateWhileTheyCoincide() {
+        val s = sample()
+        val viewModel = showForm(walletId = s.conto, at = LocalDateTime.of(2026, 12, 5, 10, 0))
+        assertNull(viewModel.accrualDate)
+        toType(viewModel, MovementType.REFUND)
+        assertEquals(LocalDate.of(2026, 12, 5), viewModel.accrualDate)
+        compose.runOnUiThread { viewModel.onDateChange(LocalDate.of(2026, 12, 2)) }
+        assertEquals(LocalDate.of(2026, 12, 2), viewModel.accrualDate)
+        compose.runOnUiThread {
+            viewModel.onAccrualDateChange(LocalDate.of(2026, 11, 20))
+            viewModel.onDateChange(LocalDate.of(2026, 12, 3))
+        }
+        assertEquals(LocalDate.of(2026, 11, 20), viewModel.accrualDate)
+        assertEquals(LocalDate.of(2026, 12, 3), viewModel.date)
+        // Riportate uguali, tornano a muoversi insieme.
+        compose.runOnUiThread {
+            viewModel.onAccrualDateChange(LocalDate.of(2026, 12, 3))
+            viewModel.onDateChange(LocalDate.of(2026, 12, 10))
+        }
+        assertEquals(LocalDate.of(2026, 12, 10), viewModel.accrualDate)
+    }
+
+    // RB-RMB-03 e RB-TRX-12: di notte la Competenza parte dalla giornata in corso, come la Data.
+    @Test
+    fun accrual_atNight_startsFromTheProposedDay() {
+        val s = sample()
+        val viewModel = showForm(walletId = s.conto, at = LocalDateTime.of(2026, 11, 29, 1, 30))
+        toType(viewModel, MovementType.REFUND)
+        assertEquals(LocalDate.of(2026, 11, 28), viewModel.date)
+        assertEquals(LocalDate.of(2026, 11, 28), viewModel.accrualDate)
+    }
+
+    // RB-RMB-03: in modifica di un rimborso salvato con Data e Competenza uguali, correggere la Data sposta anche la Competenza.
+    @Test
+    fun accrual_inEdit_followsTheDateToo() {
+        val s = sample()
+        val same = refund(10_00, s.bar, s.conto, date = today)
+        val viewModel = showForm(movementId = same)
+        compose.runOnUiThread { viewModel.onDateChange(today.minusDays(30)) }
+        assertEquals(today.minusDays(30), viewModel.accrualDate)
+        assertTrue(viewModel.isDirty)
+    }
+
+    // RB-RMB-04: tra Uscita e Rimborso categoria e portafoglio restano; tra Entrata e Rimborso la categoria
+    // si azzera; la Competenza si perde lasciando Rimborso e riparte dalla Data tornandoci.
+    @Test
+    fun typeChange_withRefund_followsTheRules() {
+        val s = sample()
+        val viewModel = showForm(walletId = s.conto)
+        compose.runOnUiThread {
+            viewModel.onAmountChange("20")
+            viewModel.onCategoryChosen(s.spesa)
+        }
+        toType(viewModel, MovementType.REFUND)
+        assertEquals(s.spesa, viewModel.categoryId)
+        assertEquals(s.conto, viewModel.walletId)
+        assertEquals(CategoryType.EXPENSE, viewModel.categoryType)
+        compose.runOnUiThread { viewModel.onAccrualDateChange(today.minusDays(10)) }
+
+        toType(viewModel, MovementType.EXPENSE)
+        assertEquals(s.spesa, viewModel.categoryId)
+        assertNull(viewModel.accrualDate)
+        toType(viewModel, MovementType.REFUND)
+        assertEquals(today, viewModel.accrualDate)
+
+        toType(viewModel, MovementType.INCOME)
+        assertNull(viewModel.categoryId)
+        assertEquals(s.conto, viewModel.walletId)
+        assertNull(viewModel.accrualDate)
+        compose.runOnUiThread { viewModel.onCategoryChosen(s.stipendio) }
+        toType(viewModel, MovementType.REFUND)
+        assertNull(viewModel.categoryId)
+        assertEquals("20", viewModel.amountText)
+
+        // Da Rimborso a Trasferimento: il portafoglio diventa la destinazione; e ritorno.
+        toType(viewModel, MovementType.TRANSFER)
+        assertNull(viewModel.fromWalletId)
+        assertEquals(s.conto, viewModel.toWalletId)
+        assertNull(viewModel.accrualDate)
+        compose.runOnUiThread { viewModel.onFromWalletChosen(s.contanti) }
+        toType(viewModel, MovementType.REFUND)
+        assertEquals(s.conto, viewModel.walletId)
+        assertNull(viewModel.categoryId)
+        assertEquals(today, viewModel.accrualDate)
+    }
+
+    // RB-RMB-04: la categoria scelta a mano resta scelta a mano tra Uscita e Rimborso (RB-RMB-06):
+    // i suggerimenti restano dentro quella scelta.
+    @Test
+    fun typeChange_betweenExpenseAndRefund_keepsTheManualChoice() {
+        val s = sample()
+        val viewModel = showForm(walletId = s.conto)
+        compose.runOnUiThread { viewModel.onCategoryChosen(s.bar) }
+        toType(viewModel, MovementType.REFUND)
+        type(viewModel, "ess")
+        await { true }
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), labels(viewModel))
+        type(viewModel, "ape")
+        await { viewModel.suggestions.isNotEmpty() }
+        assertEquals(listOf("Aperitivo"), labels(viewModel))
+    }
+
+    // RB-RMB-06: non ho ancora nessun rimborso; in un nuovo rimborso scrivo "ess" → "Esselunga · Casa › Spesa",
+    // presa da un'uscita; toccandola si riempiono descrizione e categoria. Un'uscita non pesca dai rimborsi.
+    @Test
+    fun refundSuggestions_comeFromExpenses_andExpensesIgnoreRefunds() {
+        val s = sample()
+        refund(5_00, s.bar, s.conto, "Reso tazzine")
+        val viewModel = showForm(walletId = s.conto)
+        type(viewModel, "reso")
+        await { true }
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), labels(viewModel))
+
+        toType(viewModel, MovementType.REFUND)
+        // Cambiare tipo non fa comparire suggerimenti.
+        assertEquals(emptyList<String>(), labels(viewModel))
+        type(viewModel, "ess")
+        await { viewModel.suggestions.isNotEmpty() }
+        assertEquals(listOf("Esselunga · Casa › Spesa"), labels(viewModel))
+        compose.runOnUiThread { viewModel.onSuggestionChosen(viewModel.suggestions.first()) }
+        assertEquals("Esselunga", viewModel.description)
+        assertEquals(s.spesa, viewModel.categoryId)
+        type(viewModel, "reso")
+        await { viewModel.suggestions.isNotEmpty() }
+        assertEquals(listOf("Reso tazzine · Bar"), labels(viewModel))
+    }
+
+    // Salvataggio di un rimborso dal modulo: il saldo sale e la competenza viene salvata.
+    @Test
+    fun save_refundFromTheForm_raisesTheBalance() {
+        val s = sample()
+        val viewModel = showForm(walletId = s.conto)
+        compose.runOnUiThread {
+            viewModel.onTypeChange(MovementType.REFUND)
+            viewModel.onAmountChange("27,15")
+            viewModel.save()
+        }
+        await { viewModel.categoryError }
+        compose.runOnUiThread {
+            viewModel.onCategoryChosen(s.spesa)
+            viewModel.onAccrualDateChange(today.minusDays(9))
+            viewModel.save()
+        }
+        await { viewModel.closed }
+        val saved = runBlocking { movements.get(viewModel.savedId!!)!! }
+        assertEquals(MovementType.REFUND, saved.type)
+        assertEquals(today.minusDays(9), saved.accrualDate)
+        val all = runBlocking { wallets.wallets(today).first() }
+        assertEquals(2_025_60L + 27_15L, all.first { it.id == s.conto }.balance)
+    }
 }

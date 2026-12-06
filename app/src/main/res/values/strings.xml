@@ -138,4 +138,14 @@
     <string name="trasferimento_cancella_titolo">Vuoi cancellare questo trasferimento?</string>
     <string name="trasferimento_a">A %1$s</string>
     <string name="trasferimento_da">Da %1$s</string>
+
+    <!-- Rimborsi (DF §7.3) -->
+    <string name="tipo_rimborso">Rimborso</string>
+    <string name="rimborso_nuovo">Nuovo rimborso</string>
+    <string name="rimborso_modifica">Modifica rimborso</string>
+    <string name="campo_competenza">Competenza</string>
+    <string name="competenza_spiegazione">Il giorno della spesa rimborsata: decide il mese in cui compare il rimborso</string>
+    <string name="rimborso_cancella_titolo">Vuoi cancellare questo rimborso?</string>
+    <string name="rimborso_ricevuto_il">Rimborso · ricevuto il %1$s</string>
+    <string name="rimborso_prefisso">Rimborso ·</string>
 </resources>

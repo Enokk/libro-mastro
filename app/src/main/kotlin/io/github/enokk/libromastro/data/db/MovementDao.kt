@@ -68,11 +68,13 @@ interface MovementDao {
         LEFT JOIN wallets f ON f.id = m.wallet_id AND m.to_wallet_id IS NOT NULL
         LEFT JOIN wallets t ON t.id = m.to_wallet_id
         WHERE m.wallet_id = :walletId OR m.to_wallet_id = :walletId
-        ORDER BY m.date DESC, m.created_at DESC, m.id DESC
+        ORDER BY
+            CASE WHEN m.type = 'REFUND' AND m.date <= :today THEN m.accrual_date ELSE m.date END DESC,
+            m.created_at DESC, m.id DESC
         LIMIT :limit
         """,
     )
-    fun observeForWallet(walletId: Long, limit: Int): Flow<List<MovementRow>>
+    fun observeForWallet(walletId: Long, today: Long, limit: Int): Flow<List<MovementRow>>
 
     /** RB-CAT-08: le categorie delle ultime transazioni inserite di un tipo, dalla più recente. */
     @Query(
@@ -94,12 +96,12 @@ interface MovementDao {
     @Query(
         """
         SELECT description, category_id FROM movements
-        WHERE type = :type AND description <> '' AND category_id IS NOT NULL AND id <> :excludeId
+        WHERE type IN (:type, :alsoType) AND description <> '' AND category_id IS NOT NULL AND id <> :excludeId
         GROUP BY description, category_id
         ORDER BY MAX(created_at) DESC, MAX(id) DESC
         """,
     )
-    suspend fun descriptionUses(type: MovementType, excludeId: Long): List<DescriptionUseRow>
+    suspend fun descriptionUses(type: MovementType, alsoType: MovementType, excludeId: Long): List<DescriptionUseRow>
 
     /*
      * RB-TRF-11: le descrizioni degli altri trasferimenti con la loro coppia di portafogli, senza

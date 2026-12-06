@@ -28,13 +28,13 @@ data class SavedMovement(val result: SaveMovementResult, val id: Long? = null)
 
 const val RECENT_CATEGORIES_MAX = 5
 
-/** Tutte le operazioni sui movimenti, con le regole RB-TRX e RB-TRF del documento funzionale. */
+/** Tutte le operazioni sui movimenti, con le regole RB-TRX, RB-TRF e RB-RMB del documento funzionale. */
 class MovementRepository(private val db: LibroMastroDatabase) {
     private val dao = db.movementDao()
 
     /** I primi [limit] movimenti di un portafoglio, nell'ordine dell'elenco. */
     fun walletMovements(walletId: Long, today: LocalDate, limit: Int): Flow<List<MovementItem>> =
-        dao.observeForWallet(walletId, limit).map { rows -> rows.map { it.toItem(walletId, today) } }
+        dao.observeForWallet(walletId, today.toEpochDay(), limit).map { rows -> rows.map { it.toItem(walletId, today) } }
 
     suspend fun get(id: Long): Movement? {
         val entity = dao.getById(id) ?: return null
@@ -47,6 +47,7 @@ class MovementRepository(private val db: LibroMastroDatabase) {
             walletId = entity.walletId,
             toWalletId = entity.toWalletId,
             date = LocalDate.ofEpochDay(entity.date),
+            accrualDate = entity.accrualDate?.let(LocalDate::ofEpochDay),
             note = entity.note,
             readOnly = touchesArchivedWallet(entity),
         )
@@ -62,7 +63,12 @@ class MovementRepository(private val db: LibroMastroDatabase) {
 
     /** RB-TRX-09: da dove pescano i suggerimenti di una transazione di [type]. */
     suspend fun descriptionUses(type: CategoryType, excludeId: Long?): List<DescriptionUse> =
-        dao.descriptionUses(type.toMovementType(), excludeId ?: -1).map { DescriptionUse(it.description, it.categoryId) }
+        type.toMovementType().let { dao.descriptionUses(it, it, excludeId ?: -1) }.map { DescriptionUse(it.description, it.categoryId) }
+
+    /** RB-RMB-06: i suggerimenti di un rimborso pescano dalle uscite e dagli altri rimborsi insieme. */
+    suspend fun refundDescriptionUses(excludeId: Long?): List<DescriptionUse> =
+        dao.descriptionUses(MovementType.EXPENSE, MovementType.REFUND, excludeId ?: -1)
+            .map { DescriptionUse(it.description, it.categoryId) }
 
     /** RB-TRF-11: da dove pescano i suggerimenti di un trasferimento. */
     suspend fun transferUses(excludeId: Long?): List<TransferUse> =
@@ -87,8 +93,9 @@ class MovementRepository(private val db: LibroMastroDatabase) {
             var categoryId: Long? = null
             var toWalletId: Long? = null
             when (draft.type) {
-                MovementType.EXPENSE, MovementType.INCOME -> {
-                    val expected = if (draft.type == MovementType.EXPENSE) CategoryType.EXPENSE else CategoryType.INCOME
+                MovementType.EXPENSE, MovementType.INCOME, MovementType.REFUND -> {
+                    // RB-RMB-02: il rimborso ha una categoria di uscita.
+                    val expected = if (draft.type == MovementType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
                     val category = draft.categoryId?.let { db.categoryDao().getById(it) }
                     if (category == null || category.type != expected) {
                         return@withWriteTransaction SavedMovement(SaveMovementResult.CATEGORY_INVALID)
@@ -96,8 +103,6 @@ class MovementRepository(private val db: LibroMastroDatabase) {
                     categoryId = category.id
                 }
                 MovementType.TRANSFER -> Unit
-                // I rimborsi arrivano con la tappa B6.
-                MovementType.REFUND -> return@withWriteTransaction SavedMovement(SaveMovementResult.CATEGORY_INVALID)
             }
 
             val wallet = draft.walletId?.let { db.walletDao().getById(it) }
@@ -114,11 +119,13 @@ class MovementRepository(private val db: LibroMastroDatabase) {
 
             val description = cleanDescription(draft.description).take(MOVEMENT_DESCRIPTION_MAX)
             val note = draft.note.take(MOVEMENT_NOTE_MAX)
+            // RB-RMB-03: la competenza esiste solo per i rimborsi, ed è obbligatoria.
+            val accrual = if (draft.type == MovementType.REFUND) (draft.accrualDate ?: draft.date).toEpochDay() else null
             val savedId = if (existing == null) {
                 dao.insert(
                     MovementEntity(
                         type = draft.type, amount = amount, description = description, note = note,
-                        date = draft.date.toEpochDay(), accrualDate = null, walletId = wallet.id,
+                        date = draft.date.toEpochDay(), accrualDate = accrual, walletId = wallet.id,
                         toWalletId = toWalletId, categoryId = categoryId, createdAt = now,
                     ),
                 )
@@ -126,7 +133,7 @@ class MovementRepository(private val db: LibroMastroDatabase) {
                 dao.update(
                     existing.copy(
                         type = draft.type, amount = amount, description = description, note = note,
-                        date = draft.date.toEpochDay(), accrualDate = null, walletId = wallet.id,
+                        date = draft.date.toEpochDay(), accrualDate = accrual, walletId = wallet.id,
                         toWalletId = toWalletId, categoryId = categoryId,
                     ),
                 )

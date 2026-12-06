@@ -38,7 +38,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Stato del modulo SCH-TRX-03 per uscite, entrate e trasferimenti. [movementId] null = nuovo
+ * Stato del modulo SCH-TRX-03 per uscite, entrate, rimborsi e trasferimenti. [movementId] null = nuovo
  * movimento, con [initialWalletId] già impostato se si arriva dalla vista Portafoglio
  * (RB-TRX-03, RB-TRF-07).
  */
@@ -68,7 +68,7 @@ class MovementFormViewModel(
     var readOnly by mutableStateOf(false)
         private set
 
-    /** Uscita, Entrata o Trasferimento (il Rimborso arriva con la tappa B6). */
+    /** Uscita, Entrata, Rimborso o Trasferimento. */
     var type by mutableStateOf(MovementType.EXPENSE)
         private set
     var amountText by mutableStateOf("")
@@ -100,6 +100,10 @@ class MovementFormViewModel(
 
     var date by mutableStateOf(today)
         private set
+
+    /** Competenza: esiste solo finché il tipo è Rimborso (RB-RMB-03, RB-RMB-04). */
+    var accrualDate by mutableStateOf<LocalDate?>(null)
+        private set
     var note by mutableStateOf("")
         private set
 
@@ -127,8 +131,9 @@ class MovementFormViewModel(
     private var initial: MovementDraft? = null
 
     val isTransfer: Boolean get() = type == MovementType.TRANSFER
+    val isRefund: Boolean get() = type == MovementType.REFUND
 
-    /** Il tipo delle categorie che si possono scegliere (RB-TRX-02). */
+    /** Il tipo delle categorie che si possono scegliere (RB-TRX-02); per un rimborso, di uscita (RB-RMB-02). */
     val categoryType: CategoryType get() = if (type == MovementType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
 
     val category: Category? get() = categoryId?.let { id -> categories.find { it.id == id } }
@@ -176,6 +181,7 @@ class MovementFormViewModel(
                     walletId = movement.walletId
                 }
                 date = movement.date
+                accrualDate = movement.accrualDate.takeIf { movement.type == MovementType.REFUND }
                 note = movement.note
             }
             recentIds = movementRepository.recentCategoryIds(categoryType)
@@ -199,18 +205,24 @@ class MovementFormViewModel(
         if (value == MovementType.TRANSFER && !transferAvailable) return
         val previous = type
         when {
-            // Il portafoglio di un'uscita diventa l'origine, quello di un'entrata la destinazione.
+            // Il portafoglio di un'uscita diventa l'origine, quello di un'entrata o di un rimborso la destinazione.
             value == MovementType.TRANSFER -> {
                 fromWalletId = walletId.takeIf { previous == MovementType.EXPENSE }
-                toWalletId = walletId.takeIf { previous == MovementType.INCOME }
+                toWalletId = walletId.takeIf { previous != MovementType.EXPENSE }
             }
-            // L'origine diventa il portafoglio di un'uscita, la destinazione quello di un'entrata.
+            // L'origine diventa il portafoglio di un'uscita, la destinazione quello di un'entrata o di un rimborso.
             previous == MovementType.TRANSFER ->
                 walletId = if (value == MovementType.EXPENSE) fromWalletId else toWalletId
         }
         type = value
-        categoryId = null
-        manualCategoryId = null
+        // RB-RMB-04: la competenza nasce uguale alla data arrivando a Rimborso e si perde lasciandolo.
+        accrualDate = if (value == MovementType.REFUND) date else null
+        // RB-RMB-04: tra Uscita e Rimborso la categoria resta, e resta scelta a mano se lo era.
+        val sameCategories = setOf(previous, value) == setOf(MovementType.EXPENSE, MovementType.REFUND)
+        if (!sameCategories) {
+            categoryId = null
+            manualCategoryId = null
+        }
         fromFilledBySuggestion = false
         toFilledBySuggestion = false
         categoryError = false
@@ -218,7 +230,7 @@ class MovementFormViewModel(
         fromError = false
         toError = false
         clearSuggestions()
-        if (value != MovementType.TRANSFER) {
+        if (value != MovementType.TRANSFER && !sameCategories) {
             val forType = categoryType
             viewModelScope.launch { recentIds = movementRepository.recentCategoryIds(forType) }
         }
@@ -303,8 +315,14 @@ class MovementFormViewModel(
         clearSuggestions()
     }
 
+    /** RB-RMB-03: finché la competenza è uguale alla data, la segue; se è diversa resta dov'è. */
     fun onDateChange(value: LocalDate) {
+        if (isRefund && accrualDate == date) accrualDate = value
         date = value
+    }
+
+    fun onAccrualDateChange(value: LocalDate) {
+        if (isRefund) accrualDate = value
     }
 
     fun onNoteChange(value: String) {
@@ -332,7 +350,14 @@ class MovementFormViewModel(
                     transferSuggestions = transferSuggestions(typed, uses, names, fromSetId, toSetId)
                 }
             } else {
-                val uses = usesByType.getOrPut(forType) { movementRepository.descriptionUses(categoryType, movementId) }
+                // RB-RMB-06: un rimborso pesca dalle uscite e dagli altri rimborsi.
+                val uses = usesByType.getOrPut(forType) {
+                    when (forType) {
+                        MovementType.REFUND -> movementRepository.refundDescriptionUses(movementId)
+                        MovementType.INCOME -> movementRepository.descriptionUses(CategoryType.INCOME, movementId)
+                        else -> movementRepository.descriptionUses(CategoryType.EXPENSE, movementId)
+                    }
+                }
                 if (type == forType && description == typed) {
                     suggestions = suggestions(typed, uses, categories, manualCategoryId)
                 }
@@ -382,5 +407,6 @@ class MovementFormViewModel(
         toWalletId = toWalletId.takeIf { isTransfer },
         date = date,
         note = note,
+        accrualDate = accrualDate.takeIf { isRefund },
     )
 }

@@ -28,6 +28,7 @@ data class MovementItem(
     val future: Boolean,
 ) {
     val isTransfer: Boolean get() = type == MovementType.TRANSFER
+    val isRefund: Boolean get() = type == MovementType.REFUND
 }
 
 /** Una transazione salvata, come la legge il modulo (SCH-TRX-03). */
@@ -41,6 +42,8 @@ data class Movement(
     /** Destinazione, solo per i trasferimenti ([walletId] è l'origine). */
     val toWalletId: Long?,
     val date: LocalDate,
+    /** Competenza, solo per i rimborsi (RB-RMB-03). */
+    val accrualDate: LocalDate?,
     val note: String,
     /** RB-WAL-05, RB-TRF-10: un portafoglio del movimento è archiviato, si può solo leggere. */
     val readOnly: Boolean,
@@ -57,6 +60,8 @@ data class MovementDraft(
     val toWalletId: Long? = null,
     val date: LocalDate,
     val note: String,
+    /** Competenza, solo per i rimborsi (RB-RMB-03); se manca vale la data. */
+    val accrualDate: LocalDate? = null,
 )
 
 const val MOVEMENT_DESCRIPTION_MAX = 100

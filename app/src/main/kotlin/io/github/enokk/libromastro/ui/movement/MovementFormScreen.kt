@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -69,7 +70,7 @@ import io.github.enokk.libromastro.data.db.MovementType
 import io.github.enokk.libromastro.ui.common.Avatar
 import java.time.LocalDate
 
-private enum class MovementDialog { DISCARD, DELETE, WALLET, FROM, TO, DATE }
+private enum class MovementDialog { DISCARD, DELETE, WALLET, FROM, TO, DATE, ACCRUAL }
 
 private const val DAY_MILLIS = 86_400_000L
 
@@ -230,6 +231,17 @@ fun MovementFormScreen(
                 onClick = { dialog = MovementDialog.DATE },
             )
 
+            // Competenza, solo per un rimborso (DF 7.3, RB-RMB-03).
+            viewModel.accrualDate?.let { accrual ->
+                PickerField(
+                    label = stringResource(R.string.campo_competenza),
+                    value = formatDate(accrual),
+                    hint = stringResource(R.string.competenza_spiegazione),
+                    enabled = !readOnly,
+                    onClick = { dialog = MovementDialog.ACCRUAL },
+                )
+            }
+
             OutlinedTextField(
                 value = viewModel.note,
                 onValueChange = viewModel::onNoteChange,
@@ -277,7 +289,17 @@ fun MovementFormScreen(
         )
         MovementDialog.DELETE -> AlertDialog(
             onDismissRequest = close,
-            title = { Text(stringResource(if (viewModel.isTransfer) R.string.trasferimento_cancella_titolo else R.string.transazione_cancella_titolo)) },
+            title = {
+                Text(
+                    stringResource(
+                        when {
+                            viewModel.isTransfer -> R.string.trasferimento_cancella_titolo
+                            viewModel.isRefund -> R.string.rimborso_cancella_titolo
+                            else -> R.string.transazione_cancella_titolo
+                        },
+                    ),
+                )
+            },
             text = { Text(stringResource(R.string.cancellazione_definitiva)) },
             confirmButton = {
                 TextButton(onClick = { close(); viewModel.delete() }) { Text(stringResource(R.string.cancella)) }
@@ -305,23 +327,32 @@ fun MovementFormScreen(
             onChoose = { id -> close(); viewModel.onToWalletChosen(id) },
             onDismiss = close,
         )
-        MovementDialog.DATE -> {
-            val pickerState = rememberDatePickerState(initialSelectedDateMillis = viewModel.date.toEpochDay() * DAY_MILLIS)
-            DatePickerDialog(
-                onDismissRequest = close,
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            pickerState.selectedDateMillis?.let { viewModel.onDateChange(LocalDate.ofEpochDay(it / DAY_MILLIS)) }
-                            close()
-                        },
-                    ) { Text(stringResource(R.string.ok)) }
-                },
-                dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.annulla)) } },
-            ) { DatePicker(state = pickerState) }
-        }
+        MovementDialog.DATE -> DayPickerDialog(viewModel.date, onChoose = viewModel::onDateChange, onDismiss = close)
+        MovementDialog.ACCRUAL -> DayPickerDialog(
+            initial = viewModel.accrualDate ?: viewModel.date,
+            onChoose = viewModel::onAccrualDateChange,
+            onDismiss = close,
+        )
         null -> Unit
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DayPickerDialog(initial: LocalDate, onChoose: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+    val pickerState = rememberDatePickerState(initialSelectedDateMillis = initial.toEpochDay() * DAY_MILLIS)
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    pickerState.selectedDateMillis?.let { onChoose(LocalDate.ofEpochDay(it / DAY_MILLIS)) }
+                    onDismiss()
+                },
+            ) { Text(stringResource(R.string.ok)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.annulla)) } },
+    ) { DatePicker(state = pickerState) }
 }
 
 /**
@@ -480,30 +511,35 @@ private fun CategoryChoiceRow(category: Category, name: String, indented: Boolea
 
 private fun titleRes(viewModel: MovementFormViewModel): Int = when {
     viewModel.isTransfer -> if (viewModel.isNew) R.string.trasferimento_nuovo else R.string.trasferimento_modifica
+    viewModel.isRefund -> if (viewModel.isNew) R.string.rimborso_nuovo else R.string.rimborso_modifica
     else -> if (viewModel.isNew) R.string.transazione_nuova else R.string.transazione_modifica
 }
 
 /**
- * Tipo, in cima al modulo (D-TRX-04, §6.3): Uscita, Entrata, Trasferimento. La voce Rimborso
- * arriva con la tappa B6.
+ * Tipo, in cima al modulo (D-TRX-04, §6.3, §7.3): Uscita, Entrata, Rimborso, Trasferimento. Le voci
+ * sono larghe in proporzione alla loro scritta, così stanno tutte e quattro su una riga.
  */
 @Composable
 private fun TypeChoice(viewModel: MovementFormViewModel) {
     val options = listOf(
         MovementType.EXPENSE to R.string.tipo_uscita,
         MovementType.INCOME to R.string.tipo_entrata,
+        MovementType.REFUND to R.string.tipo_rimborso,
         MovementType.TRANSFER to R.string.tipo_trasferimento,
     )
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             options.forEachIndexed { index, (type, label) ->
+                val text = stringResource(label)
                 SegmentedButton(
+                    modifier = Modifier.weight(text.length + 3f),
+                    contentPadding = PaddingValues(horizontal = 4.dp),
                     selected = viewModel.type == type,
                     onClick = { viewModel.onTypeChange(type) },
                     shape = SegmentedButtonDefaults.itemShape(index, options.size),
                     enabled = !viewModel.readOnly && (type != MovementType.TRANSFER || viewModel.transferAvailable),
                     icon = {},
-                    label = { Text(stringResource(label), maxLines = 1, softWrap = false) },
+                    label = { Text(text, maxLines = 1, softWrap = false) },
                 )
             }
         }

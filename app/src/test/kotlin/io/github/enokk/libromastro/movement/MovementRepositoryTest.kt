@@ -518,4 +518,250 @@ class MovementRepositoryTest {
             repository.transferUses(excludeId = null),
         )
     }
+
+    // --- Rimborsi (tappa B6) ---
+
+    private fun refundDraft(
+        amount: Long?, categoryId: Long?, walletId: Long?, date: LocalDate = today, accrual: LocalDate? = null,
+        description: String = "",
+    ) = MovementDraft(MovementType.REFUND, amount, description, categoryId, walletId, null, date, "", accrual)
+
+    private suspend fun refund(
+        amount: Long, categoryId: Long, walletId: Long, date: LocalDate = today, accrual: LocalDate? = null,
+        description: String = "",
+    ): Long {
+        val saved = repository.save(null, refundDraft(amount, categoryId, walletId, date, accrual, description), now = clock++)
+        assertEquals(SaveMovementResult.SAVED, saved.result)
+        return saved.id!!
+    }
+
+    private suspend fun listOn(walletId: Long, day: LocalDate): List<MovementItem> =
+        repository.walletMovements(walletId, day, 100).first()
+
+    private suspend fun balanceOn(walletId: Long, day: LocalDate): Long =
+        wallets.wallets(day).first().first { it.id == walletId }.balance
+
+    // RB-RMB-01, D-RMB-03: il rimborso fa salire saldo e totale come un'entrata, pur con una categoria di uscita.
+    @Test
+    fun refund_raisesBalanceAndTotal() = runTest {
+        val conto = wallet("Conto", balance = 100_00)
+        val abbigliamento = category("Abbigliamento")
+        add(70_00, abbigliamento, conto)
+        refund(70_00, abbigliamento, conto)
+        assertEquals(100_00L, balance(conto))
+        assertEquals(100_00L, total(allWallets()))
+        val row = list(conto).first()
+        assertTrue(row.isRefund)
+        assertTrue(row.incoming)
+        assertEquals("Abbigliamento", row.categoryName)
+    }
+
+    // RB-RMB-01: conta la Data, non la Competenza. Rimborso di 80,00 con Data 15/3 e Competenza 10/10:
+    // fino al 14/3 nessun saldo cambia, dal 15/3 il saldo sale di 80,00.
+    @Test
+    fun refund_entersTheBalanceOnItsDate_whateverTheAccrual() = runTest {
+        val conto = wallet("Conto", balance = 500_00)
+        val salute = category("Salute")
+        val arrival = LocalDate.of(2027, 3, 15)
+        refund(80_00, salute, conto, date = arrival, accrual = LocalDate.of(2026, 10, 10))
+        assertEquals(500_00L, balance(conto))
+        assertTrue(list(conto).single().future)
+        assertEquals(500_00L, balanceOn(conto, arrival.minusDays(1)))
+        assertEquals(580_00L, balanceOn(conto, arrival))
+        assertFalse(listOn(conto, arrival).single().future)
+
+        // Una competenza futura non rende futuro un rimborso già arrivato.
+        val altro = wallet("Altro")
+        refund(10_00, salute, altro, date = today, accrual = today.plusDays(30))
+        assertEquals(10_00L, balance(altro))
+        assertFalse(list(altro).single().future)
+    }
+
+    // RB-RMB-02: categoria obbligatoria e di uscita; importo e portafoglio come le altre transazioni (RB-RMB-07).
+    @Test
+    fun refund_needsAnExpenseCategory() = runTest {
+        val conto = wallet("Conto")
+        val vecchio = wallet("Vecchio")
+        val spesa = category("Spesa")
+        val sotto = category("Verdura", parent = spesa)
+        val stipendio = category("Stipendio", CategoryType.INCOME)
+        add(1, spesa, vecchio)
+        wallets.archive(vecchio)
+
+        assertEquals(SaveMovementResult.CATEGORY_INVALID, repository.save(null, refundDraft(10, null, conto)).result)
+        assertEquals(SaveMovementResult.CATEGORY_INVALID, repository.save(null, refundDraft(10, stipendio, conto)).result)
+        assertEquals(SaveMovementResult.AMOUNT_INVALID, repository.save(null, refundDraft(0, spesa, conto)).result)
+        assertEquals(SaveMovementResult.WALLET_INVALID, repository.save(null, refundDraft(10, spesa, null)).result)
+        assertEquals(SaveMovementResult.WALLET_INVALID, repository.save(null, refundDraft(10, spesa, vecchio)).result)
+        assertEquals(SaveMovementResult.SAVED, repository.save(null, refundDraft(10, spesa, conto)).result)
+        assertEquals(SaveMovementResult.SAVED, repository.save(null, refundDraft(10, sotto, conto)).result)
+    }
+
+    // RB-RMB-03: la competenza è obbligatoria (se non indicata vale la data), accetta ogni giorno,
+    // e solo i rimborsi ce l'hanno.
+    @Test
+    fun accrual_belongsOnlyToRefunds() = runTest {
+        val conto = wallet("Conto")
+        val spesa = category("Spesa")
+        val same = refund(10_00, spesa, conto)
+        assertEquals(today, repository.get(same)!!.accrualDate)
+        val before = refund(10_00, spesa, conto, accrual = LocalDate.of(2026, 10, 20))
+        assertEquals(LocalDate.of(2026, 10, 20), repository.get(before)!!.accrualDate)
+        val after = refund(10_00, spesa, conto, accrual = today.plusDays(40))
+        assertEquals(today.plusDays(40), repository.get(after)!!.accrualDate)
+
+        val expense = add(5_00, spesa, conto)
+        assertNull(repository.get(expense)!!.accrualDate)
+        // RB-RMB-04: lasciando Rimborso la competenza si perde.
+        repository.save(before, draft(10_00, spesa, conto))
+        assertNull(repository.get(before)!!.accrualDate)
+    }
+
+    // RB-RMB-05: spesa di 120,00 del 15/11 e rimborso di 50,00 con Competenza 15/11 ricevuto il 20/12
+    // → la riga del rimborso sta subito sopra quella della spesa. Finché è futuro sta alla sua Data.
+    @Test
+    fun refund_isListedAtItsAccrual_onceArrived() = runTest {
+        val conto = wallet("Conto")
+        val spesa = category("Spesa")
+        val nov15 = LocalDate.of(2026, 11, 15)
+        val dec20 = LocalDate.of(2026, 12, 20)
+        add(9_00, spesa, conto, description = "dopo", date = LocalDate.of(2026, 11, 20))
+        add(120_00, spesa, conto, description = "spesa", date = nov15)
+        add(7_00, spesa, conto, description = "prima", date = LocalDate.of(2026, 11, 10))
+        refund(50_00, spesa, conto, date = dec20, accrual = nov15, description = "rimborso")
+
+        // Il 26/11 il rimborso è futuro: sta in cima, alla sua Data.
+        assertEquals(listOf("rimborso", "dopo", "spesa", "prima"), list(conto).map { it.description })
+        assertTrue(list(conto).first().future)
+        assertEquals(-136_00L, balance(conto))
+
+        // Dal 20/12 passa alla posizione della Competenza, sopra la spesa dello stesso giorno (inserito dopo).
+        val arrived = listOn(conto, dec20)
+        assertEquals(listOf("dopo", "rimborso", "spesa", "prima"), arrived.map { it.description })
+        assertFalse(arrived[1].future)
+        // La riga riporta sempre il giorno in cui i soldi sono arrivati.
+        assertEquals(dec20, arrived[1].date)
+        assertEquals(-86_00L, balanceOn(conto, dec20))
+    }
+
+    // RB-RMB-03: cambiare la Competenza di un rimborso arrivato sposta la riga; saldo e totale non cambiano.
+    @Test
+    fun changingTheAccrual_movesTheRow_notTheBalance() = runTest {
+        val conto = wallet("Conto")
+        val spesa = category("Spesa")
+        add(1_00, spesa, conto, description = "novembre", date = LocalDate.of(2026, 11, 20))
+        add(1_00, spesa, conto, description = "ottobre", date = LocalDate.of(2026, 10, 20))
+        val id = refund(70_00, spesa, conto, description = "giacca")
+        assertEquals(listOf("giacca", "novembre", "ottobre"), list(conto).map { it.description })
+        val before = balance(conto)
+
+        repository.save(id, refundDraft(70_00, spesa, conto, accrual = LocalDate.of(2026, 11, 1), description = "giacca"))
+        assertEquals(listOf("novembre", "giacca", "ottobre"), list(conto).map { it.description })
+        assertEquals(before, balance(conto))
+    }
+
+    // RB-RMB-04: un'uscita salvata di 20,00 in "Spesa" diventa Rimborso → la categoria resta "Spesa"
+    // e il saldo sale di 40,00. Un'entrata di 35,00 diventa Rimborso → il saldo non cambia.
+    @Test
+    fun changingTypeToRefund_followsTheExamples() = runTest {
+        val conto = wallet("Conto", balance = 100_00)
+        val spesa = category("Spesa")
+        val ristorante = category("Ristorante")
+        val varie = category("Varie", CategoryType.INCOME)
+
+        val expense = add(20_00, spesa, conto)
+        assertEquals(80_00L, balance(conto))
+        assertEquals(SaveMovementResult.SAVED, repository.save(expense, refundDraft(20_00, spesa, conto)).result)
+        assertEquals(120_00L, balance(conto))
+        assertEquals(spesa, repository.get(expense)!!.categoryId)
+        assertEquals(MovementType.REFUND, repository.get(expense)!!.type)
+
+        val income = add(35_00, varie, conto, MovementType.INCOME, date = today.minusDays(3))
+        assertEquals(155_00L, balance(conto))
+        // La categoria di entrata non vale per un rimborso: va scelta di nuovo.
+        assertEquals(
+            SaveMovementResult.CATEGORY_INVALID,
+            repository.save(income, refundDraft(35_00, varie, conto, date = today.minusDays(3))).result,
+        )
+        repository.save(income, refundDraft(35_00, ristorante, conto, date = today.minusDays(3)))
+        assertEquals(155_00L, balance(conto))
+        assertEquals(today.minusDays(3), repository.get(income)!!.accrualDate)
+
+        // Da Rimborso a Trasferimento: il portafoglio diventa la destinazione.
+        val contanti = wallet("Contanti")
+        repository.save(income, MovementDraft(MovementType.TRANSFER, 35_00, "", null, contanti, conto, today, ""))
+        assertEquals(155_00L, balance(conto))
+        assertEquals(-35_00L, balance(contanti))
+        assertNull(repository.get(income)!!.accrualDate)
+        assertNull(repository.get(income)!!.categoryId)
+    }
+
+    // RB-RMB-06: un rimborso pesca dalle uscite e dagli altri rimborsi, senza ripetizioni tra i due;
+    // uscite ed entrate non pescano mai dai rimborsi (RB-TRX-09).
+    @Test
+    fun refundSuggestions_comeFromExpensesAndRefunds() = runTest {
+        val conto = wallet("Conto")
+        val spesa = category("Spesa")
+        val salute = category("Salute")
+        val stipendio = category("Stipendio", CategoryType.INCOME)
+        add(1, spesa, conto, description = "Esselunga")
+        add(1, stipendio, conto, MovementType.INCOME, description = "Essebi")
+        val reso = refund(1, spesa, conto, description = "Reso Esselunga")
+        refund(1, spesa, conto, description = "Esselunga")
+        refund(1, salute, conto, description = "Assicurazione")
+
+        assertEquals(
+            listOf(
+                DescriptionUse("Assicurazione", salute),
+                DescriptionUse("Esselunga", spesa),
+                DescriptionUse("Reso Esselunga", spesa),
+            ),
+            repository.refundDescriptionUses(excludeId = null),
+        )
+        assertEquals(2, repository.refundDescriptionUses(excludeId = reso).size)
+        assertEquals(listOf(DescriptionUse("Esselunga", spesa)), repository.descriptionUses(CategoryType.EXPENSE, null))
+        assertEquals(listOf(DescriptionUse("Essebi", stipendio)), repository.descriptionUses(CategoryType.INCOME, null))
+    }
+
+    // RB-RMB-07: "Bollette" ha 12 uscite e 1 rimborso → le transazioni sono 13 e si spostano tutte;
+    // la categoria è "usata" anche con il solo rimborso; l'elenco "usate di recente" non lo conta (RB-CAT-08).
+    @Test
+    fun refund_countsAsAMovementOfItsCategory() = runTest {
+        val conto = wallet("Conto", balance = 100_00)
+        val casa = category("Casa")
+        val bollette = category("Bollette")
+        val soloRimborso = category("Solo rimborso")
+        repeat(12) { add(1_00, bollette, conto) }
+        refund(5_00, bollette, conto)
+        refund(1_00, soloRimborso, conto)
+
+        val all = categories.categories().first()
+        assertEquals(13, all.first { it.id == bollette }.movementCount)
+        assertTrue(all.first { it.id == soloRimborso }.typeLocked)
+        assertEquals(listOf(bollette), repository.recentCategoryIds(CategoryType.EXPENSE))
+
+        val before = balance(conto)
+        assertEquals(DeleteCategoryResult.NEEDS_TARGET, categories.delete(bollette))
+        assertEquals(DeleteCategoryResult.DELETED, categories.delete(bollette, moveTo = casa))
+        assertEquals(13, categories.categories().first().first { it.id == casa }.movementCount)
+        assertEquals(before, balance(conto))
+        assertEquals(1, list(conto).count { it.isRefund && it.categoryName == "Casa" })
+    }
+
+    // RB-RMB-07, RB-WAL-05, RB-WAL-06: un portafoglio con un rimborso si archivia e non si cancella;
+    // da archiviato il rimborso è in sola lettura.
+    @Test
+    fun refund_followsTheWalletRules() = runTest {
+        val conto = wallet("Conto")
+        val spesa = category("Spesa")
+        val id = refund(10_00, spesa, conto)
+        assertFalse(wallets.delete(conto))
+        assertTrue(wallets.archive(conto))
+        assertTrue(repository.get(id)!!.readOnly)
+        assertEquals(SaveMovementResult.READ_ONLY, repository.save(id, refundDraft(20_00, spesa, conto)).result)
+        assertFalse(repository.delete(id))
+        wallets.reactivate(conto)
+        assertTrue(repository.delete(id))
+        assertTrue(wallets.delete(conto))
+    }
 }

@@ -27,6 +27,8 @@ abstract class LibroMastroDatabase : RoomDatabase() {
         fun open(context: Context): LibroMastroDatabase =
             Room.databaseBuilder<LibroMastroDatabase>(context.applicationContext, FILE_NAME)
                 .setDriver(AndroidSQLiteDriver())
+                // Ogni salvataggio va su disco subito (vedi CLAUDE.md, registro decisioni).
+                .setJournalMode(JournalMode.TRUNCATE)
                 .build()
 
         /** Base dati in memoria, per i test. */
