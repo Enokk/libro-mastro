@@ -56,7 +56,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -499,12 +506,19 @@ private fun MovementRowItem(movement: MovementItem, style: RowStyle, onClick: ()
     }
     val inTotal = style != RowStyle.WALLET
     val title = when {
-        !movement.isTransfer -> movement.categoryName
-        // RB-TRF-06: nella vista Totale "origine → destinazione".
-        inTotal -> stringResource(R.string.trasferimento_tra, movement.walletName, movement.toWalletName.orEmpty())
+        !movement.isTransfer -> AnnotatedString(movement.categoryName)
+        // RB-TRF-06: nella vista Totale "origine → destinazione". La freccia è un'icona messa nel testo:
+        // il carattere "→" del telefono è piccolo e sta sotto il centro della riga.
+        inTotal -> buildAnnotatedString {
+            append(movement.walletName)
+            append(" ")
+            appendInlineContent(ARROW, "→")
+            append(" ")
+            append(movement.toWalletName.orEmpty())
+        }
         // Nella vista Portafoglio dell'origine "A <destinazione>", in quella della destinazione "Da <origine>".
-        movement.incoming -> stringResource(R.string.trasferimento_da, movement.otherWalletName.orEmpty())
-        else -> stringResource(R.string.trasferimento_a, movement.otherWalletName.orEmpty())
+        movement.incoming -> AnnotatedString(stringResource(R.string.trasferimento_da, movement.otherWalletName.orEmpty()))
+        else -> AnnotatedString(stringResource(R.string.trasferimento_a, movement.otherWalletName.orEmpty()))
     }
     Row(
         modifier = Modifier
@@ -527,6 +541,7 @@ private fun MovementRowItem(movement: MovementItem, style: RowStyle, onClick: ()
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                inlineContent = arrowInlineContent,
             )
             if (movement.description.isNotEmpty()) {
                 Text(
@@ -678,3 +693,12 @@ fun WalletPickerDialog(
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.annulla)) } },
     )
 }
+
+private const val ARROW = "freccia"
+
+/** La freccia tra i due portafogli di un trasferimento (RB-TRF-06): alta quanto il testo e centrata sulla riga. */
+private val arrowInlineContent = mapOf(
+    ARROW to InlineTextContent(Placeholder(1.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {
+        Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null, modifier = Modifier.fillMaxSize())
+    },
+)

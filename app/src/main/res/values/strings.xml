@@ -118,7 +118,6 @@
     <string name="mese_chiuso">Chiuso</string>
     <string name="mese_apri">Apri il mese</string>
     <string name="mese_chiudi">Chiudi il mese</string>
-    <string name="trasferimento_tra">%1$s → %2$s</string>
 
     <!-- SCH-WAL-06 Movimenti di un portafoglio archiviato -->
     <string name="vedi_movimenti">Vedi movimenti</string>
