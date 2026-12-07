@@ -179,10 +179,17 @@ class CategoryScreenshotTest {
     @Test
     fun form_parentChoice_light() {
         sampleCategories()
-        showForm(null)
+        val viewModel = showForm(null)
         compose.onNodeWithContentDescription("Categoria madre: Nessuna (categoria principale)").performClick()
         compose.waitForIdle()
         shot("categoria-scelta-madre-chiaro")
+        // Il tocco su una riga sceglie e chiude il pannello; riaprendolo la scelta è evidenziata.
+        compose.onNodeWithText("Casa").performClick()
+        compose.waitForIdle()
+        assertEquals("Casa", viewModel.parentName)
+        compose.onNodeWithContentDescription("Categoria madre: Casa").performClick()
+        compose.waitForIdle()
+        shot("categoria-scelta-madre-scelta-chiaro")
     }
 
     @Test

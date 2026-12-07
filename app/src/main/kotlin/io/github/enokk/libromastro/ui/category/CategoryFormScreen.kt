@@ -1,7 +1,17 @@
 package io.github.enokk.libromastro.ui.category
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import io.github.enokk.libromastro.category.Category
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -255,10 +265,8 @@ fun CategoryFormScreen(viewModel: CategoryFormViewModel, onClose: () -> Unit, on
             onConfirm = { target -> close(); viewModel.delete(target) },
             onDismiss = close,
         )
-        CategoryDialog.PARENT -> ChoiceDialog(
-            title = stringResource(R.string.campo_madre),
-            options = listOf<Pair<Long?, String>>(null to stringResource(R.string.madre_nessuna)) +
-                viewModel.possibleParents.map { it.id to it.name },
+        CategoryDialog.PARENT -> ParentPickerSheet(
+            parents = viewModel.possibleParents,
             selected = viewModel.parentId,
             onChoose = { id -> close(); viewModel.onParentChange(id) },
             onDismiss = close,
@@ -275,25 +283,67 @@ private fun Explanation(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** Un elenco a scelta singola: il tocco sceglie e chiude; "Annulla" o indietro non cambiano nulla (RB-NAV-04). */
+/**
+ * Scelta della categoria madre (SCH-CAT-03): pannello dal basso con "Nessuna" e le categorie principali
+ * dello stesso tipo, con icona e colore come nella scelta della categoria di un movimento. Il tocco sceglie
+ * e chiude; indietro o il tocco fuori non cambiano nulla (RB-NAV-04).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChoiceDialog(
-    title: String,
-    options: List<Pair<Long?, String>>,
+private fun ParentPickerSheet(
+    parents: List<Category>,
     selected: Long?,
     onChoose: (Long?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                options.forEach { (id, label) -> ChoiceRow(label, selected = id == selected, onClick = { onChoose(id) }) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        LazyColumn(Modifier.fillMaxWidth()) {
+            item {
+                Text(
+                    stringResource(R.string.campo_madre),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.annulla)) } },
-    )
+            item(key = "nessuna") {
+                ParentRow(stringResource(R.string.madre_nessuna), selected = selected == null, onClick = { onChoose(null) }) {
+                    // Nessuna icona: un cerchio vuoto tiene allineati i nomi.
+                    Box(Modifier.size(40.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape))
+                }
+            }
+            items(parents, key = { it.id }) { parent ->
+                ParentRow(parent.name, selected = parent.id == selected, onClick = { onChoose(parent.id) }) {
+                    Avatar(parent.name, parent.icon, parent.colorId)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ParentRow(name: String, selected: Boolean, onClick: () -> Unit, avatar: @Composable () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            // La scelta attuale è evidenziata, e il segno di spunta non affida l'informazione al solo colore (RQ-09).
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        avatar()
+        Text(
+            name,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) Icon(painterResource(R.drawable.ic_check), contentDescription = null)
+    }
 }
 
 @Composable
