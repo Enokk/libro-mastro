@@ -11,7 +11,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
+import androidx.navigation3.runtime.NavKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.enokk.libromastro.ManageKey
+import io.github.enokk.libromastro.TotalViewKey
+import io.github.enokk.libromastro.WalletViewKey
+import io.github.enokk.libromastro.selectMainScreen
 import io.github.enokk.libromastro.data.db.LibroMastroDatabase
 import io.github.enokk.libromastro.ui.manage.ManageScreen
 import io.github.enokk.libromastro.ui.movement.TotalViewScreen
@@ -109,6 +114,32 @@ class NavigationRulesTest {
         compose.onNodeWithText("Nuovo portafoglio").performClick()
         compose.waitForIdle()
         assertEquals(1, created)
+    }
+
+    // RB-NAV-04: Gestione si apre sopra la vista da cui si arriva, così indietro torna a quella;
+    // Portafoglio e Totale restano da sole, e da lì indietro esce dall'app.
+    @Test
+    fun manage_opensOverTheViewItCameFrom() {
+        val stack = mutableListOf<NavKey>(WalletViewKey)
+        selectMainScreen(stack, TotalViewKey)
+        assertEquals(listOf<NavKey>(TotalViewKey), stack)
+
+        selectMainScreen(stack, ManageKey)
+        assertEquals(listOf(TotalViewKey, ManageKey), stack)
+        // Toccare di nuovo Gestione non la apre due volte.
+        selectMainScreen(stack, ManageKey)
+        assertEquals(listOf(TotalViewKey, ManageKey), stack)
+        // Indietro: si torna alla vista Totale.
+        stack.removeAt(stack.lastIndex)
+        assertEquals(listOf<NavKey>(TotalViewKey), stack)
+
+        // Da Gestione si passa a un'altra vista dalla barra: Gestione non resta sotto.
+        selectMainScreen(stack, ManageKey)
+        selectMainScreen(stack, WalletViewKey)
+        assertEquals(listOf<NavKey>(WalletViewKey), stack)
+        selectMainScreen(stack, ManageKey)
+        selectMainScreen(stack, WalletViewKey)
+        assertEquals(listOf<NavKey>(WalletViewKey), stack)
     }
 
     // RB-NAV-04: in un modulo senza modifiche la freccia indietro chiude subito (il tasto del telefono lo gestisce la navigazione).

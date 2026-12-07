@@ -79,9 +79,6 @@ enum class RowStyle {
 
     /** Vista Totale: un cerchietto con il portafoglio sull'icona della categoria. */
     TOTAL_BADGE,
-
-    /** L'alternativa da confrontare sulla tavola visiva: il nome del portafoglio su una terza riga. */
-    TOTAL_THIRD_LINE,
 }
 
 /** SCH-TRX-01 — Vista Portafoglio. */
@@ -160,7 +157,6 @@ fun TotalViewScreen(
     showMovementId: Long? = null,
     onMovementShown: () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
-    style: RowStyle = RowStyle.TOTAL_BADGE,
 ) {
     val ready = state?.status == TotalViewStatus.READY
     Scaffold(
@@ -184,7 +180,7 @@ fun TotalViewScreen(
             TotalViewStatus.READY -> MonthList(
                 months = state.months,
                 padding = padding,
-                style = style,
+                style = RowStyle.TOTAL_BADGE,
                 canAdd = !state.allArchived,
                 listKey = 0L,
                 onToggleMonth = onToggleMonth,
@@ -536,15 +532,6 @@ private fun MovementRowItem(movement: MovementItem, style: RowStyle, onClick: ()
                 Text(
                     movement.description,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (style == RowStyle.TOTAL_THIRD_LINE && !movement.isTransfer) {
-                Text(
-                    movement.walletName,
-                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

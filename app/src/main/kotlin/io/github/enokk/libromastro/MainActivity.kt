@@ -133,6 +133,19 @@ data class CategoryFormKey(
 @Serializable
 data class MovementFormKey(val movementId: Long? = null, val walletId: Long? = null) : NavKey
 
+/**
+ * Tocco su una voce della barra in basso, da una delle tre schermate principali (RB-NAV-04).
+ * In fondo alla pila c'è sempre Portafoglio o Totale; Gestione, quando è aperta, sta sopra.
+ */
+internal fun selectMainScreen(backStack: MutableList<NavKey>, key: NavKey) {
+    if (key == ManageKey) {
+        if (backStack.last() != ManageKey) backStack.add(ManageKey)
+    } else {
+        while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+        if (backStack[0] != key) backStack[0] = key
+    }
+}
+
 /** Barra in basso a tre voci (DF §8.2); l'app si apre sull'ultima vista usata (RB-NAV-01). */
 @Composable
 private fun AppNavigation(container: AppContainer, versionName: String, start: MainView) {
@@ -147,12 +160,13 @@ private fun AppNavigation(container: AppContainer, versionName: String, start: M
     // La categoria appena creata da "Nuova categoria", che il modulo della transazione deve scegliere.
     var newCategoryId by remember { mutableStateOf<Long?>(null) }
 
-    // Le schermate principali stanno sempre da sole in fondo alla pila: indietro esce dall'app (RB-NAV-04).
+    // RB-NAV-04: Portafoglio e Totale stanno da sole in fondo alla pila, e da lì indietro esce dall'app;
+    // Gestione si apre sopra la vista da cui si arriva, e indietro torna a quella.
     val mainBar: @Composable (NavKey) -> Unit = { current ->
         MainBar(
             current,
             onSelect = { key ->
-                if (current != key) backStack[0] = key
+                selectMainScreen(backStack, key)
                 // RB-NAV-01: si ricorda l'ultima tra Portafoglio e Totale; Gestione no.
                 when (key) {
                     WalletViewKey -> scope.launch { container.settings.setLastView(MainView.WALLET) }

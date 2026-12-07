@@ -26,7 +26,6 @@ import io.github.enokk.libromastro.movement.OpenMonths
 import io.github.enokk.libromastro.ui.manage.ManageScreen
 import io.github.enokk.libromastro.ui.movement.ArchivedWalletScreen
 import io.github.enokk.libromastro.ui.movement.ArchivedWalletViewModel
-import io.github.enokk.libromastro.ui.movement.RowStyle
 import io.github.enokk.libromastro.ui.movement.TotalViewScreen
 import io.github.enokk.libromastro.ui.movement.TotalViewState
 import io.github.enokk.libromastro.ui.movement.TotalViewStatus
@@ -184,13 +183,13 @@ class MonthViewsScreenshotTest {
         return viewModel
     }
 
-    private fun showTotalView(style: RowStyle = RowStyle.TOTAL_BADGE): TotalViewViewModel {
+    private fun showTotalView(): TotalViewViewModel {
         val viewModel = totalModel()
         show {
             val state by viewModel.state.collectAsState()
             TotalViewScreen(
                 state = state, onNewMovement = {}, onOpenMovement = {}, onCreateWallet = {}, onOpenWallets = {},
-                onToggleMonth = viewModel::toggleMonth, style = style,
+                onToggleMonth = viewModel::toggleMonth,
             )
         }
         await { viewModel.state.value != null }
@@ -323,15 +322,6 @@ class MonthViewsScreenshotTest {
 
     @Test @Config(fontScale = 1.3f)
     fun total_badge_largeText_light() { sample(); showTotalView(); shot("totale-cerchietto-testo-grande-chiaro") }
-
-    @Test
-    fun total_thirdLine_light() { sample(); showTotalView(RowStyle.TOTAL_THIRD_LINE); shot("totale-terza-riga-chiaro") }
-
-    @Test @Config(qualifiers = DARK)
-    fun total_thirdLine_dark() { sample(); showTotalView(RowStyle.TOTAL_THIRD_LINE); shot("totale-terza-riga-scuro") }
-
-    @Test @Config(fontScale = 1.3f)
-    fun total_thirdLine_largeText_light() { sample(); showTotalView(RowStyle.TOTAL_THIRD_LINE); shot("totale-terza-riga-testo-grande-chiaro") }
 
     // SCH-TRX-05: totale e netti; il Salvadanaio non conta, il portafoglio archiviato sì.
     @Test
