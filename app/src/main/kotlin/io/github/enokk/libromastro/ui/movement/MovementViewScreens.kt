@@ -631,10 +631,10 @@ private fun AvatarWithWallet(movement: MovementItem) {
 
 /** RB-TRF-06: l'icona fissa del trasferimento, nel colore dedicato (D-TRF-04). */
 @Composable
-private fun TransferAvatar() {
+internal fun TransferAvatar(size: Dp = 40.dp) {
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(size)
             .background(LibroMastroTheme.movementColors.transfer, CircleShape)
             .clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
@@ -643,7 +643,7 @@ private fun TransferAvatar() {
             painterResource(R.drawable.ic_swap_horiz),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(size * 0.6f),
         )
     }
 }

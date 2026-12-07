@@ -152,6 +152,9 @@ class MovementFormViewModel(
     /** SCH-CAT-05: le categorie del tipo scelto come verso (RB-TRX-02). */
     val categoryTree: List<CategoryNode> get() = categoryTree(categories, categoryType)
 
+    /** La categoria di un suggerimento, per mostrarne icona e colore. */
+    fun categoryOf(id: Long): Category? = categories.find { it.id == id }
+
     /** RB-TRX-04. */
     val isFuture: Boolean get() = date.isAfter(today)
 
