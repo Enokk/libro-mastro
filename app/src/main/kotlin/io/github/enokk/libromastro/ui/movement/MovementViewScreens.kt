@@ -71,11 +71,13 @@ import androidx.compose.ui.unit.sp
 import io.github.enokk.libromastro.R
 import io.github.enokk.libromastro.format.formatAmount
 import io.github.enokk.libromastro.format.formatShortDate
+import io.github.enokk.libromastro.format.formatShortDateWithYear
 import io.github.enokk.libromastro.movement.AmountSign
 import io.github.enokk.libromastro.movement.MonthSection
 import io.github.enokk.libromastro.movement.MovementItem
 import io.github.enokk.libromastro.ui.common.Avatar
 import io.github.enokk.libromastro.ui.common.BalanceText
+import io.github.enokk.libromastro.ui.common.BalanceWithEye
 import io.github.enokk.libromastro.ui.theme.LibroMastroTheme
 import io.github.enokk.libromastro.wallet.Wallet
 import java.time.LocalDate
@@ -102,6 +104,8 @@ fun WalletViewScreen(
     /** Il movimento appena salvato, da rendere visibile (SCH-TRX-03, "Salva"). */
     showMovementId: Long? = null,
     onMovementShown: () -> Unit = {},
+    /** La lente: apre la ricerca (SCH-RIC-01). */
+    onSearch: () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
 ) {
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
@@ -109,7 +113,11 @@ fun WalletViewScreen(
 
     Scaffold(
         topBar = {
-            if (wallet != null) WalletHeader(wallet, onClick = { pickerOpen = true })
+            when {
+                wallet != null -> WalletHeader(wallet, onClick = { pickerOpen = true }, onSearch = onSearch)
+                // Con tutti i portafogli archiviati resta la lente: i loro movimenti si possono cercare.
+                state?.status == WalletViewStatus.ALL_ARCHIVED -> SearchOnlyHeader(onSearch)
+            }
         },
         bottomBar = bottomBar,
         floatingActionButton = { if (wallet != null) NewMovementButton(onClick = { onNewMovement(wallet.id) }) },
@@ -164,13 +172,15 @@ fun TotalViewScreen(
     onToggleMonth: (LocalDate) -> Unit,
     showMovementId: Long? = null,
     onMovementShown: () -> Unit = {},
+    /** La lente: apre la ricerca (SCH-RIC-01). */
+    onSearch: () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
 ) {
     val ready = state?.status == TotalViewStatus.READY
     Scaffold(
         topBar = {
             // Senza portafogli non c'è nemmeno la scritta "Totale".
-            if (state != null && state.status != TotalViewStatus.NO_WALLETS) TotalHeader(state.total)
+            if (state != null && state.status != TotalViewStatus.NO_WALLETS) TotalHeader(state.total, onSearch)
         },
         bottomBar = bottomBar,
         floatingActionButton = { if (ready && state?.allArchived == false) NewMovementButton(onNewMovement) },
@@ -245,7 +255,7 @@ fun ArchivedWalletScreen(
                         }
                     }
                     if (state != null) {
-                        BalanceText(
+                        BalanceWithEye(
                             state.wallet.balance,
                             style = MaterialTheme.typography.headlineMedium,
                             modifier = Modifier.padding(start = 12.dp),
@@ -281,49 +291,74 @@ private fun NewMovementButton(onClick: () -> Unit) {
 
 /** In alto: il portafoglio selezionato con il saldo in evidenza; toccandolo si cambia portafoglio. */
 @Composable
-private fun WalletHeader(wallet: Wallet, onClick: () -> Unit) {
+private fun WalletHeader(wallet: Wallet, onClick: () -> Unit, onSearch: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(
             modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.vista_cambia_portafoglio), onClick = onClick)
-                    .heightIn(min = 48.dp)
-                    .padding(end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Avatar(wallet.name, wallet.icon, wallet.colorId)
-                Text(
-                    wallet.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Icon(painterResource(R.drawable.ic_keyboard_arrow_down), contentDescription = null)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.vista_cambia_portafoglio), onClick = onClick)
+                            .heightIn(min = 48.dp)
+                            .padding(end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Avatar(wallet.name, wallet.icon, wallet.colorId)
+                        Text(
+                            wallet.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Icon(painterResource(R.drawable.ic_keyboard_arrow_down), contentDescription = null)
+                    }
+                }
+                SearchButton(onSearch)
             }
-            BalanceText(wallet.balance, style = MaterialTheme.typography.headlineMedium)
+            BalanceWithEye(wallet.balance, style = MaterialTheme.typography.headlineMedium)
         }
     }
 }
 
 /** In alto nella vista Totale: la scritta "Totale" con l'importo in evidenza (RB-WAL-02). */
 @Composable
-private fun TotalHeader(total: Long) {
+private fun TotalHeader(total: Long, onSearch: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(
             modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
-                Text(stringResource(R.string.vista_totale), style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.vista_totale), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                SearchButton(onSearch)
             }
-            BalanceText(total, style = MaterialTheme.typography.headlineMedium)
+            BalanceWithEye(total, style = MaterialTheme.typography.headlineMedium)
         }
+    }
+}
+
+/** La lente che apre la ricerca (SCH-RIC-01), in alto a destra nelle due viste. */
+@Composable
+private fun SearchButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(painterResource(R.drawable.ic_search), stringResource(R.string.ricerca_apri))
+    }
+}
+
+/** Vista Portafoglio con tutti i portafogli archiviati: in alto resta solo la lente. */
+@Composable
+private fun SearchOnlyHeader(onSearch: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.End,
+    ) {
+        SearchButton(onSearch)
     }
 }
 
@@ -500,7 +535,14 @@ private fun MonthHeader(month: MonthSection, onClick: () -> Unit) {
 
 /** DF §5.3, "Riga della transazione" e "Movimento futuro"; RB-TRF-06 e RB-RMB-05. */
 @Composable
-private fun MovementRowItem(movement: MovementItem, style: RowStyle, onClick: () -> Unit) {
+internal fun MovementRowItem(
+    movement: MovementItem,
+    style: RowStyle,
+    onClick: () -> Unit,
+    /** RB-RIC-06: nella ricerca la data è completa di anno. */
+    withYear: Boolean = false,
+) {
+    val date = if (withYear) formatShortDateWithYear(movement.date) else formatShortDate(movement.date)
     val colors = LibroMastroTheme.movementColors
     val amountColor = when {
         movement.future -> colors.future
@@ -591,7 +633,7 @@ private fun MovementRowItem(movement: MovementItem, style: RowStyle, onClick: ()
                         )
                     }
                     Text(
-                        stringResource(R.string.movimento_previsto_il, formatShortDate(movement.date)),
+                        stringResource(R.string.movimento_previsto_il, date),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -604,9 +646,9 @@ private fun MovementRowItem(movement: MovementItem, style: RowStyle, onClick: ()
                 Text(
                     // RB-RMB-05: la riga di un rimborso riporta sempre il giorno in cui i soldi sono arrivati.
                     if (movement.isRefund) {
-                        stringResource(R.string.rimborso_ricevuto_il, formatShortDate(movement.date))
+                        stringResource(R.string.rimborso_ricevuto_il, date)
                     } else {
-                        formatShortDate(movement.date)
+                        date
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -699,7 +741,8 @@ fun WalletPickerDialog(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (showBalances) BalanceText(wallet.balance, style = MaterialTheme.typography.bodyMedium)
+                            // RB-NAS-01: con gli importi nascosti lo sono anche questi saldi; l'elenco non ha un occhio proprio.
+                            if (showBalances) BalanceText(wallet.balance, style = MaterialTheme.typography.bodyMedium, hideable = true)
                         }
                     }
                 }

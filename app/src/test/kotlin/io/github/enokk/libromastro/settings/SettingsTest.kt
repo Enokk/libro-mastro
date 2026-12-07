@@ -22,16 +22,20 @@ class SettingsTest {
         assertEquals(MainView.WALLET, settings.lastView.first())
         assertEquals(1, settings.monthStartDay.first())
         assertEquals(null, settings.selectedWalletId.first())
+        assertEquals(false, settings.amountsHidden.first())
 
         settings.setLastView(MainView.TOTAL)
         settings.setMonthStartDay(27)
         settings.setSelectedWalletId(5)
+        settings.setAmountsHidden(true)
 
         // Un'altra lettura, come a un nuovo avvio dell'app.
         val again = DataStoreSettings(ApplicationProvider.getApplicationContext())
         assertEquals(MainView.TOTAL, again.lastView.first())
         assertEquals(27, again.monthStartDay.first())
         assertEquals(5L, again.selectedWalletId.first())
+        // RB-NAS-02: gli importi nascosti restano nascosti.
+        assertEquals(true, again.amountsHidden.first())
 
         again.setLastView(MainView.WALLET)
         assertEquals(MainView.WALLET, settings.lastView.first())

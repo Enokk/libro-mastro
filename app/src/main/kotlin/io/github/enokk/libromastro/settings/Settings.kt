@@ -1,6 +1,7 @@
 package io.github.enokk.libromastro.settings
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -30,6 +31,11 @@ interface Settings {
     val lastView: Flow<MainView>
 
     suspend fun setLastView(view: MainView)
+
+    /** RB-NAS-02: saldi e totale sono nascosti; alla prima installazione no. */
+    val amountsHidden: Flow<Boolean>
+
+    suspend fun setAmountsHidden(hidden: Boolean)
 }
 
 private val Context.dataStore by preferencesDataStore(name = "preferenze")
@@ -57,7 +63,14 @@ class DataStoreSettings(context: Context) : Settings {
         store.edit { it[LAST_VIEW] = view.name }
     }
 
+    override val amountsHidden: Flow<Boolean> = store.data.map { it[AMOUNTS_HIDDEN] ?: false }
+
+    override suspend fun setAmountsHidden(hidden: Boolean) {
+        store.edit { it[AMOUNTS_HIDDEN] = hidden }
+    }
+
     private companion object {
+        val AMOUNTS_HIDDEN = booleanPreferencesKey("importi_nascosti")
         val SELECTED_WALLET = longPreferencesKey("portafoglio_selezionato")
         val MONTH_START_DAY = intPreferencesKey("giorno_inizio_mese")
         val LAST_VIEW = stringPreferencesKey("ultima_vista")

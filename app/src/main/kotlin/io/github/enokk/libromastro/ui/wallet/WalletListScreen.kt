@@ -54,6 +54,7 @@ import androidx.compose.ui.zIndex
 import io.github.enokk.libromastro.R
 import io.github.enokk.libromastro.ui.common.Avatar
 import io.github.enokk.libromastro.ui.common.BalanceText
+import io.github.enokk.libromastro.ui.common.BalanceWithEye
 import io.github.enokk.libromastro.wallet.Wallet
 
 /** SCH-WAL-01 — Gestione portafogli. */
@@ -217,7 +218,8 @@ private fun TotalHeader(total: Long) {
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        BalanceText(total, style = MaterialTheme.typography.headlineMedium)
+        // RB-NAS-04: un solo occhio, accanto al totale; vale anche per i saldi delle righe.
+        BalanceWithEye(total, style = MaterialTheme.typography.headlineMedium)
     }
 }
 
@@ -254,7 +256,7 @@ private fun WalletRow(
                     )
                 }
             }
-            BalanceText(wallet.balance, style = MaterialTheme.typography.bodyLarge)
+            BalanceText(wallet.balance, style = MaterialTheme.typography.bodyLarge, hideable = true)
             handle()
         }
     }

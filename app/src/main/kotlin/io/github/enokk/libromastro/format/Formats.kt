@@ -38,6 +38,9 @@ fun formatAmount(cents: Long): String {
 fun formatDate(date: LocalDate): String =
     "%02d/%02d/%04d".format(date.dayOfMonth, date.monthValue, date.year)
 
+/** Data breve con l'anno, usata nelle righe della ricerca (RB-RIC-06): "26 nov 2026". */
+fun formatShortDateWithYear(date: LocalDate): String = "${formatShortDate(date)} ${date.year}"
+
 /** Data breve, usata nelle righe dei movimenti: "26 nov". */
 fun formatShortDate(date: LocalDate): String =
     "${date.dayOfMonth} ${SHORT_MONTHS[date.monthValue - 1]}"

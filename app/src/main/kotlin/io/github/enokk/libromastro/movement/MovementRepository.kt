@@ -51,6 +51,18 @@ class MovementRepository(private val db: LibroMastroDatabase) {
         return rows.map { list -> list.map { it.toItem(view, today, startDay) } }
     }
 
+    /**
+     * DF §14: tutti i movimenti, pronti per la ricerca. Le righe sono quelle della vista Totale (RB-RIC-06);
+     * un trasferimento qui non ha segno, perché si guardano tutti i portafogli insieme.
+     */
+    fun searchEntries(today: LocalDate, startDay: Int): Flow<List<SearchEntry>> =
+        dao.observeAllRows(today.toEpochDay(), shift(startDay)).map { list ->
+            list.map { found ->
+                val item = found.row.toItem(MovementView.Total, today, startDay)
+                searchEntry(if (item.isTransfer) item.copy(sign = AmountSign.NONE) else item, found.note)
+            }
+        }
+
     /** Il mese dell'elenco in cui sta un movimento (per un rimborso: RB-RMB-01); null se non esiste più. */
     suspend fun monthOf(id: Long, today: LocalDate, startDay: Int): LocalDate? =
         dao.monthKeyOf(id, today.toEpochDay(), shift(startDay))?.let { monthStartFromKey(it, startDay) }

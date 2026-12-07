@@ -84,6 +84,12 @@ class MemorySettings(initial: Long? = null, startDay: Int = 1) : Settings {
     override suspend fun setLastView(view: MainView) {
         this.view.value = view
     }
+
+    private val hidden = MutableStateFlow(false)
+    override val amountsHidden: Flow<Boolean> = hidden
+    override suspend fun setAmountsHidden(hidden: Boolean) {
+        this.hidden.value = hidden
+    }
 }
 
 /** Schermate di controllo delle transazioni (tappa B4) e comportamento di vista e modulo. */

@@ -10,6 +10,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,8 @@ import io.github.enokk.libromastro.ui.category.CategoryFormScreen
 import io.github.enokk.libromastro.ui.category.CategoryFormViewModel
 import io.github.enokk.libromastro.ui.category.CategoryListScreen
 import io.github.enokk.libromastro.ui.category.CategoryListViewModel
+import io.github.enokk.libromastro.ui.common.AmountsVisibility
+import io.github.enokk.libromastro.ui.common.LocalAmountsVisibility
 import io.github.enokk.libromastro.ui.manage.ManageScreen
 import io.github.enokk.libromastro.ui.movement.MovementFormScreen
 import io.github.enokk.libromastro.movement.OpenMonths
@@ -46,6 +49,8 @@ import io.github.enokk.libromastro.settings.MainView
 import io.github.enokk.libromastro.ui.movement.ArchivedWalletScreen
 import io.github.enokk.libromastro.ui.movement.ArchivedWalletViewModel
 import io.github.enokk.libromastro.ui.movement.MovementFormViewModel
+import io.github.enokk.libromastro.ui.movement.SearchScreen
+import io.github.enokk.libromastro.ui.movement.SearchViewModel
 import io.github.enokk.libromastro.ui.movement.TotalViewScreen
 import io.github.enokk.libromastro.ui.movement.TotalViewViewModel
 import io.github.enokk.libromastro.ui.movement.WalletViewScreen
@@ -82,8 +87,18 @@ class MainActivity : ComponentActivity() {
             LibroMastroTheme {
                 // RB-NAV-01: si apre sull'ultima vista usata; finché non è stata letta non si mostra nulla.
                 val start by produceState<MainView?>(null) { value = container.settings.lastView.first() }
+                // RB-NAS-02: anche la scelta sugli importi nascosti va letta prima di mostrare un saldo.
+                val amountsHidden by produceState<Boolean?>(null) { container.settings.amountsHidden.collect { value = it } }
+                val scope = rememberCoroutineScope()
                 Surface(Modifier.fillMaxSize()) {
-                    start?.let { AppNavigation(container, versionName, it) }
+                    val view = start
+                    val hidden = amountsHidden
+                    if (view != null && hidden != null) {
+                        val visibility = AmountsVisibility(hidden) { scope.launch { container.settings.setAmountsHidden(!hidden) } }
+                        CompositionLocalProvider(LocalAmountsVisibility provides visibility) {
+                            AppNavigation(container, versionName, view)
+                        }
+                    }
                 }
             }
         }
@@ -129,9 +144,16 @@ data class CategoryFormKey(
     val fromMovement: Boolean = false,
 ) : NavKey
 
-/** SCH-TRX-03; [movementId] null = nuova transazione, con [walletId] già impostato (RB-TRX-03). */
+/**
+ * SCH-TRX-03; [movementId] null = nuova transazione, con [walletId] già impostato (RB-TRX-03).
+ * [fromSearch]: aperta dai risultati della ricerca, a cui si torna senza toccare le viste (RB-RIC-07).
+ */
 @Serializable
-data class MovementFormKey(val movementId: Long? = null, val walletId: Long? = null) : NavKey
+data class MovementFormKey(val movementId: Long? = null, val walletId: Long? = null, val fromSearch: Boolean = false) : NavKey
+
+/** SCH-RIC-01. */
+@Serializable
+data object SearchKey : NavKey
 
 /**
  * Tocco su una voce della barra in basso, da una delle tre schermate principali (RB-NAV-04).
@@ -215,6 +237,7 @@ private fun AppNavigation(container: AppContainer, versionName: String, start: M
                     onToggleMonth = viewModel::toggleMonth,
                     showMovementId = savedMovementId,
                     onMovementShown = { savedMovementId = null },
+                    onSearch = { backStack.add(SearchKey) },
                     bottomBar = { mainBar(WalletViewKey) },
                 )
             }
@@ -247,7 +270,24 @@ private fun AppNavigation(container: AppContainer, versionName: String, start: M
                     onToggleMonth = viewModel::toggleMonth,
                     showMovementId = savedMovementId,
                     onMovementShown = { savedMovementId = null },
+                    onSearch = { backStack.add(SearchKey) },
                     bottomBar = { mainBar(TotalViewKey) },
+                )
+            }
+            entry<SearchKey> {
+                val viewModel = viewModel<SearchViewModel>(
+                    factory = viewModelFactory {
+                        initializer { SearchViewModel(container.movementRepository, container.settings, container.today.date) }
+                    },
+                )
+                val query by viewModel.query.collectAsStateWithLifecycle()
+                val state by viewModel.state.collectAsStateWithLifecycle()
+                SearchScreen(
+                    query = query,
+                    state = state,
+                    onQueryChange = viewModel::onQueryChange,
+                    onOpenMovement = { id -> backStack.add(MovementFormKey(movementId = id, fromSearch = true)) },
+                    onBack = goBack,
                 )
             }
             entry<ManageKey> {
@@ -362,7 +402,8 @@ private fun AppNavigation(container: AppContainer, versionName: String, start: M
                 MovementFormScreen(
                     viewModel = viewModel,
                     onClose = goBack,
-                    onSaved = { id -> savedMovementId = id },
+                    // RB-RIC-07: dalla ricerca si torna alla ricerca, e la vista sotto resta com'era.
+                    onSaved = { id -> if (!key.fromSearch) savedMovementId = id },
                     onNewCategory = { type ->
                         backStack.add(CategoryFormKey(expense = type == CategoryType.EXPENSE, fromMovement = true))
                     },

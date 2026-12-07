@@ -2,6 +2,7 @@ package io.github.enokk.libromastro.data.db
 
 import androidx.room3.ColumnInfo
 import androidx.room3.Dao
+import androidx.room3.Embedded
 import androidx.room3.Insert
 import androidx.room3.Query
 import androidx.room3.Update
@@ -31,6 +32,12 @@ data class MovementRow(
     @ColumnInfo(name = "to_counts") val toCounts: Boolean?,
     /** RB-WAL-05, RB-TRF-10: il portafoglio, o uno dei due di un trasferimento, è archiviato. */
     val archived: Boolean,
+)
+
+/** Una riga per la ricerca (DF §14): il movimento con la sua nota, in cui pure si cerca. */
+data class SearchRow(
+    @Embedded val row: MovementRow,
+    val note: String,
 )
 
 /** Il netto di un mese in una vista (RB-TRX-07, RB-TRF-04). */
@@ -155,6 +162,10 @@ interface MovementDao {
     /** Le righe dei mesi aperti della vista Totale. */
     @Query("SELECT $ROW_COLUMNS $ROW_JOINS WHERE $IN_TOTAL AND $MONTH_KEY IN (:months) $ROW_ORDER")
     fun observeTotalRows(today: Long, shift: String, months: List<String>): Flow<List<MovementRow>>
+
+    /** RB-RIC-01, RB-RIC-05: tutti i movimenti di tutti i portafogli, per Data dalla più recente. */
+    @Query("SELECT $ROW_COLUMNS, m.note AS note $ROW_JOINS ORDER BY m.date DESC, m.created_at DESC, m.id DESC")
+    fun observeAllRows(today: Long, shift: String): Flow<List<SearchRow>>
 
     /** Il mese dell'elenco in cui sta un movimento. */
     @Query("SELECT $MONTH_KEY FROM movements m WHERE m.id = :id")

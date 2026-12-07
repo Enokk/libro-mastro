@@ -164,4 +164,20 @@
     <string name="rimborso_cancella_titolo">Vuoi cancellare questo rimborso?</string>
     <string name="rimborso_ricevuto_il">Rimborso · ricevuto il %1$s</string>
     <string name="rimborso_prefisso">Rimborso ·</string>
+
+    <!-- Importi nascosti (DF §13) -->
+    <string name="importi_nascondi">Nascondi gli importi</string>
+    <string name="importi_mostra">Mostra gli importi</string>
+    <string name="importo_nascosto">Importo nascosto</string>
+
+    <!-- Ricerca dei movimenti (DF §14) -->
+    <string name="ricerca_apri">Cerca tra i movimenti</string>
+    <string name="ricerca_campo">Cerca tra i movimenti</string>
+    <string name="ricerca_campo_nome">Ricerca</string>
+    <string name="ricerca_scrivi">Scrivi almeno due caratteri: descrizione, nota, categoria o importo</string>
+    <string name="ricerca_nessuno">Nessun movimento trovato</string>
+    <plurals name="ricerca_trovati">
+        <item quantity="one">%d movimento</item>
+        <item quantity="other">%d movimenti</item>
+    </plurals>
 </resources>
