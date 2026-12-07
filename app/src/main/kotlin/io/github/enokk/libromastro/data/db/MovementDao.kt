@@ -29,6 +29,8 @@ data class MovementRow(
     /** Per un trasferimento: la destinazione. */
     @ColumnInfo(name = "to_name") val toName: String?,
     @ColumnInfo(name = "to_counts") val toCounts: Boolean?,
+    /** RB-WAL-05, RB-TRF-10: il portafoglio, o uno dei due di un trasferimento, è archiviato. */
+    val archived: Boolean,
 )
 
 /** Il netto di un mese in una vista (RB-TRX-07, RB-TRF-04). */
@@ -54,7 +56,8 @@ private const val ROW_COLUMNS = """
     m.id, m.type, m.amount, m.description, m.date, $MONTH_KEY AS month_key,
     c.name AS category_name, c.icon AS category_icon, c.color AS category_color, p.name AS parent_name,
     m.wallet_id, w.name AS wallet_name, w.icon AS wallet_icon, w.color AS wallet_color,
-    w.counts_in_total AS wallet_counts, t.name AS to_name, t.counts_in_total AS to_counts
+    w.counts_in_total AS wallet_counts, t.name AS to_name, t.counts_in_total AS to_counts,
+    (w.archived OR COALESCE(t.archived, 0)) AS archived
 """
 
 private const val ROW_JOINS = """

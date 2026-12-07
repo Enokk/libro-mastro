@@ -48,6 +48,8 @@ data class MovementItem(
     val toWalletName: String?,
     /** RB-TRX-04: la data è successiva a oggi. */
     val future: Boolean,
+    /** RB-WAL-05, RB-TRF-10: è di un portafoglio archiviato, quindi in sola lettura; la riga lo segnala con un lucchetto. */
+    val archived: Boolean,
 ) {
     val isTransfer: Boolean get() = type == MovementType.TRANSFER
 

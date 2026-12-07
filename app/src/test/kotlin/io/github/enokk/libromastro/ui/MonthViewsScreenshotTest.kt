@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -372,6 +373,8 @@ class MonthViewsScreenshotTest {
         val viewModel = showArchived(s.vecchio)
         compose.runOnUiThread { viewModel.toggleMonth(october) }
         await { shown("Colazioni") }
+        // DF §5.3: ogni riga di un portafoglio archiviato ha il lucchetto.
+        assertTrue(compose.onAllNodes(hasContentDescription("Archiviato"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         // I mesi aperti qui sono solo di questa schermata.
         runBlocking { assertEquals(setOf(november), openMonths.also { it.sync(november) }.open(OpenMonths.WALLET_VIEW).first()) }
         shot("archiviato-movimenti-chiaro")

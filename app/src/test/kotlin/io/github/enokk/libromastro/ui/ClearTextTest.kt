@@ -3,6 +3,7 @@ package io.github.enokk.libromastro.ui
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -203,5 +204,17 @@ class ClearTextTest {
         assertEquals("Esselunga", viewModel.description)
         assertFalse(hasClear("Descrizione"))
         assertFalse(hasClear("Nota"))
+        // SCH-TRX-03: in sola lettura nessun campo si seleziona, nemmeno toccandolo.
+        compose.onNodeWithText("Esselunga").assertIsNotEnabled()
+        compose.onNodeWithText("Esselunga").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Con i buoni").assertIsNotEnabled()
+        shot("movimento-archiviato-chiaro")
+        // Toccando un campo l'avviso si illumina per un momento.
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("Con i buoni").performClick()
+        compose.mainClock.advanceTimeBy(150)
+        shot("movimento-archiviato-richiamo-chiaro")
+        compose.mainClock.autoAdvance = true
     }
 }

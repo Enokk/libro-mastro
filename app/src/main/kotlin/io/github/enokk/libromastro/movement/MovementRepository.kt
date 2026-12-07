@@ -203,5 +203,6 @@ private fun MovementRow.toItem(view: MovementView, today: LocalDate, startDay: I
         walletColorId = walletColor,
         toWalletName = toName,
         future = day.isAfter(today),
+        archived = archived,
     )
 }

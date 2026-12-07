@@ -1,7 +1,12 @@
 package io.github.enokk.libromastro.ui.movement
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -45,12 +51,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -74,6 +84,7 @@ import io.github.enokk.libromastro.ui.common.Avatar
 import io.github.enokk.libromastro.ui.common.clearTextButton
 import io.github.enokk.libromastro.ui.common.rememberAfterKeyboard
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 private enum class MovementDialog { DISCARD, DELETE, WALLET, FROM, TO, DATE, ACCRUAL }
 
@@ -129,22 +140,65 @@ fun MovementFormScreen(
         },
     ) { padding ->
         if (!viewModel.loaded) return@Scaffold
+        val scroll = rememberScrollState()
+        val scope = rememberCoroutineScope()
+        // SCH-TRX-03, sola lettura: toccando un campo qualsiasi l'avviso torna in vista e si illumina per un momento.
+        val warningFlash = remember { Animatable(0f) }
+        val recallWarning = {
+            scope.launch { scroll.animateScrollTo(0) }
+            scope.launch {
+                warningFlash.snapTo(1f)
+                warningFlash.animateTo(0f, tween(durationMillis = 1200))
+            }
+            Unit
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .imePadding()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
+                .then(
+                    if (readOnly) {
+                        // Il tocco si ferma qui, prima dei campi: nessuno di loro viene selezionato; lo scorrimento resta.
+                        Modifier.pointerInput(Unit) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).consume()
+                                val up = waitForUpOrCancellation(PointerEventPass.Initial)
+                                if (up != null) {
+                                    up.consume()
+                                    recallWarning()
+                                }
+                            }
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (readOnly) {
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(12.dp)) {
-                    Text(
-                        stringResource(R.string.transazione_sola_lettura),
-                        style = MaterialTheme.typography.bodyMedium,
+                Surface(
+                    color = lerp(
+                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                        MaterialTheme.colorScheme.primaryContainer,
+                        warningFlash.value,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Row(
                         modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_lock),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(stringResource(R.string.transazione_sola_lettura), style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
 
@@ -167,7 +221,8 @@ fun MovementFormScreen(
                     null
                 },
                 singleLine = true,
-                readOnly = readOnly,
+                enabled = !readOnly,
+                colors = fieldColors(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth().focusRequester(amountFocus),
             )
@@ -182,7 +237,8 @@ fun MovementFormScreen(
                         viewModel.onDescriptionChange("")
                     },
                     singleLine = true,
-                    readOnly = readOnly,
+                    enabled = !readOnly,
+                    colors = fieldColors(),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -264,7 +320,8 @@ fun MovementFormScreen(
                 label = { Text(stringResource(R.string.campo_nota)) },
                 trailingIcon = clearTextButton(R.string.campo_nota, viewModel.note.isNotEmpty() && !readOnly) { viewModel.onNoteChange("") },
                 minLines = 2,
-                readOnly = readOnly,
+                enabled = !readOnly,
+                colors = fieldColors(),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -375,6 +432,17 @@ private fun DayPickerDialog(initial: LocalDate, onChoose: (LocalDate) -> Unit, o
  * Un campo che non si scrive ma apre una scelta. A parlare con i lettori di schermo è lo strato
  * sopra il campo, che dice etichetta e valore.
  */
+/**
+ * I colori dei campi. In sola lettura (SCH-TRX-03) i campi sono spenti e non si selezionano,
+ * ma il loro contenuto resta leggibile come sempre.
+ */
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    disabledTextColor = MaterialTheme.colorScheme.onSurface,
+    disabledSuffixColor = MaterialTheme.colorScheme.onSurface,
+    disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+)
+
 @Composable
 private fun PickerField(
     label: String,
@@ -390,6 +458,8 @@ private fun PickerField(
             value = value,
             onValueChange = {},
             readOnly = true,
+            enabled = enabled,
+            colors = fieldColors(),
             label = { Text(label) },
             isError = error != null,
             supportingText = message?.let { { Text(it) } },

@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.enokk.libromastro.R
 import io.github.enokk.libromastro.format.formatAmount
 import io.github.enokk.libromastro.format.formatShortDate
@@ -557,16 +558,27 @@ private fun MovementRowItem(movement: MovementItem, style: RowStyle, onClick: ()
             }
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                when (movement.sign) {
-                    AmountSign.PLUS -> "+"
-                    AmountSign.MINUS -> "−"
-                    AmountSign.NONE -> ""
-                } + formatAmount(movement.amount),
-                style = MaterialTheme.typography.bodyLarge,
-                color = amountColor,
-                maxLines = 1,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // DF §5.3, "Movimento di un portafoglio archiviato": un lucchetto a sinistra dell'importo.
+                if (movement.archived) {
+                    Icon(
+                        painterResource(R.drawable.ic_lock),
+                        contentDescription = stringResource(R.string.portafoglio_archiviato),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(with(LocalDensity.current) { 16.sp.toDp() }),
+                    )
+                }
+                Text(
+                    when (movement.sign) {
+                        AmountSign.PLUS -> "+"
+                        AmountSign.MINUS -> "−"
+                        AmountSign.NONE -> ""
+                    } + formatAmount(movement.amount),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = amountColor,
+                    maxLines = 1,
+                )
+            }
             if (movement.future) {
                 // RB-RMB-05: per un rimborso futuro "Rimborso · previsto il …", con la stessa etichetta degli altri.
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
