@@ -17,6 +17,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -50,12 +52,20 @@ fun Avatar(name: String, iconKey: String?, colorId: Int, modifier: Modifier = Mo
             )
         } else {
             // Le iniziali seguono la grandezza del cerchio, non quella del testo del telefono:
-            // devono restare dentro il cerchio.
+            // devono restare dentro il cerchio. Anche l'altezza della riga e la spaziatura tra le lettere
+            // seguono il cerchio: con quelle del testo normale, in un cerchio piccolo le iniziali finivano
+            // in basso e a sinistra.
             val fontSize = with(LocalDensity.current) { (size * 0.38f).toSp() }
             Text(
                 text = initials(name),
                 color = Color.White,
-                style = LocalTextStyle.current.merge(TextStyle(fontSize = fontSize, fontWeight = FontWeight.Medium)),
+                style = LocalTextStyle.current.merge(TextStyle(
+                        fontSize = fontSize,
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = fontSize,
+                        letterSpacing = 0.sp,
+                        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+                    )),
                 maxLines = 1,
             )
         }
