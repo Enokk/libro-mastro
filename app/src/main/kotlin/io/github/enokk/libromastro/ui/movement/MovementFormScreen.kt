@@ -69,6 +69,7 @@ import io.github.enokk.libromastro.format.formatDate
 import io.github.enokk.libromastro.data.db.MovementType
 import io.github.enokk.libromastro.ui.common.Avatar
 import io.github.enokk.libromastro.ui.common.clearTextButton
+import io.github.enokk.libromastro.ui.common.rememberAfterKeyboard
 import java.time.LocalDate
 
 private enum class MovementDialog { DISCARD, DELETE, WALLET, FROM, TO, DATE, ACCRUAL }
@@ -95,6 +96,7 @@ fun MovementFormScreen(
 
     var dialog by rememberSaveable { mutableStateOf<MovementDialog?>(null) }
     var categorySheetOpen by rememberSaveable { mutableStateOf(false) }
+    val afterKeyboard = rememberAfterKeyboard()
 
     // RB-NAV-04: indietro con modifiche non salvate chiede conferma; senza, chiude subito.
     val goBack = { if (viewModel.isDirty) dialog = MovementDialog.DISCARD else onClose() }
@@ -201,14 +203,14 @@ fun MovementFormScreen(
                     value = viewModel.fromWallet?.name.orEmpty(),
                     error = if (viewModel.fromError) stringResource(R.string.errore_origine) else null,
                     enabled = !readOnly,
-                    onClick = { dialog = MovementDialog.FROM },
+                    onClick = { afterKeyboard { dialog = MovementDialog.FROM } },
                 )
                 PickerField(
                     label = stringResource(R.string.campo_a),
                     value = viewModel.toWallet?.name.orEmpty(),
                     error = if (viewModel.toError) stringResource(R.string.errore_destinazione) else null,
                     enabled = !readOnly,
-                    onClick = { dialog = MovementDialog.TO },
+                    onClick = { afterKeyboard { dialog = MovementDialog.TO } },
                 )
             } else {
                 PickerField(
@@ -216,14 +218,14 @@ fun MovementFormScreen(
                     value = viewModel.categoryName.orEmpty(),
                     error = if (viewModel.categoryError) stringResource(R.string.errore_categoria) else null,
                     enabled = !readOnly,
-                    onClick = { categorySheetOpen = true },
+                    onClick = { afterKeyboard { categorySheetOpen = true } },
                 )
                 PickerField(
                     label = stringResource(R.string.campo_portafoglio),
                     value = viewModel.wallet?.name.orEmpty(),
                     error = if (viewModel.walletError) stringResource(R.string.errore_portafoglio) else null,
                     enabled = !readOnly,
-                    onClick = { dialog = MovementDialog.WALLET },
+                    onClick = { afterKeyboard { dialog = MovementDialog.WALLET } },
                 )
             }
 
@@ -232,7 +234,7 @@ fun MovementFormScreen(
                 value = formatDate(viewModel.date),
                 hint = if (viewModel.isFuture) stringResource(R.string.data_futura) else null,
                 enabled = !readOnly,
-                onClick = { dialog = MovementDialog.DATE },
+                onClick = { afterKeyboard { dialog = MovementDialog.DATE } },
             )
 
             // Competenza, solo per un rimborso (DF 7.3, RB-RMB-03).
@@ -242,7 +244,7 @@ fun MovementFormScreen(
                     value = formatDate(accrual),
                     hint = stringResource(R.string.competenza_spiegazione),
                     enabled = !readOnly,
-                    onClick = { dialog = MovementDialog.ACCRUAL },
+                    onClick = { afterKeyboard { dialog = MovementDialog.ACCRUAL } },
                 )
             }
 

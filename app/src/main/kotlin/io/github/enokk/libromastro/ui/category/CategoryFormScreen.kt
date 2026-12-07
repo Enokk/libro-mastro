@@ -66,6 +66,7 @@ import io.github.enokk.libromastro.category.SaveCategoryResult
 import io.github.enokk.libromastro.data.db.CategoryType
 import io.github.enokk.libromastro.ui.common.Avatar
 import io.github.enokk.libromastro.ui.common.clearTextButton
+import io.github.enokk.libromastro.ui.common.rememberAfterKeyboard
 import io.github.enokk.libromastro.ui.wallet.IconColorSheet
 
 private enum class CategoryDialog { DISCARD, DELETE, MOVE_AND_DELETE, PARENT }
@@ -85,6 +86,7 @@ fun CategoryFormScreen(viewModel: CategoryFormViewModel, onClose: () -> Unit, on
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
 
     // RB-NAV-04: indietro con modifiche non salvate chiede conferma; senza, chiude subito.
+    val afterKeyboard = rememberAfterKeyboard()
     val goBack = { if (viewModel.isDirty) dialog = CategoryDialog.DISCARD else onClose() }
     BackHandler(enabled = viewModel.isDirty) { dialog = CategoryDialog.DISCARD }
 
@@ -126,7 +128,7 @@ fun CategoryFormScreen(viewModel: CategoryFormViewModel, onClose: () -> Unit, on
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
                     .clip(CircleShape)
-                    .clickable(role = Role.Button, onClickLabel = pickerLabel) { pickerOpen = true }
+                    .clickable(role = Role.Button, onClickLabel = pickerLabel) { afterKeyboard { pickerOpen = true } }
                     .semantics { contentDescription = pickerLabel },
             )
 
@@ -198,7 +200,7 @@ fun CategoryFormScreen(viewModel: CategoryFormViewModel, onClose: () -> Unit, on
                         Box(
                             Modifier
                                 .matchParentSize()
-                                .clickable(role = Role.Button) { dialog = CategoryDialog.PARENT }
+                                .clickable(role = Role.Button) { afterKeyboard { dialog = CategoryDialog.PARENT } }
                                 .semantics { contentDescription = parentDescription },
                         )
                     }

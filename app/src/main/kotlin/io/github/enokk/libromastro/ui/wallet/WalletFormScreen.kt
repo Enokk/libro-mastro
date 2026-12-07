@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import io.github.enokk.libromastro.R
 import io.github.enokk.libromastro.ui.common.Avatar
 import io.github.enokk.libromastro.ui.common.clearTextButton
+import io.github.enokk.libromastro.ui.common.rememberAfterKeyboard
 import io.github.enokk.libromastro.wallet.SaveWalletResult
 
 private enum class FormDialog { DISCARD, DISCARD_FOR_MOVEMENTS, DELETE, ARCHIVE, ARCHIVE_DIRTY, REACTIVATE_DIRTY }
@@ -70,6 +71,7 @@ fun WalletFormScreen(
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
 
     // RB-NAV-04: indietro con modifiche non salvate chiede conferma; senza, chiude subito.
+    val afterKeyboard = rememberAfterKeyboard()
     val goBack = { if (viewModel.isDirty) dialog = FormDialog.DISCARD else onClose() }
     BackHandler(enabled = viewModel.isDirty) { dialog = FormDialog.DISCARD }
 
@@ -111,7 +113,7 @@ fun WalletFormScreen(
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
                     .clip(CircleShape)
-                    .clickable(role = Role.Button, onClickLabel = pickerLabel) { pickerOpen = true }
+                    .clickable(role = Role.Button, onClickLabel = pickerLabel) { afterKeyboard { pickerOpen = true } }
                     .semantics { contentDescription = pickerLabel },
             )
 
