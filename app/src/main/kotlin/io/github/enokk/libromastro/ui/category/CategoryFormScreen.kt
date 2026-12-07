@@ -10,6 +10,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.enokk.libromastro.category.Category
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +36,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -307,13 +308,13 @@ private fun ParentPickerSheet(
                 )
             }
             item(key = "nessuna") {
-                ParentRow(stringResource(R.string.madre_nessuna), selected = selected == null, onClick = { onChoose(null) }) {
+                PickRow(stringResource(R.string.madre_nessuna), selected = selected == null, onClick = { onChoose(null) }) {
                     // Nessuna icona: un cerchio vuoto tiene allineati i nomi.
                     Box(Modifier.size(40.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape))
                 }
             }
             items(parents, key = { it.id }) { parent ->
-                ParentRow(parent.name, selected = parent.id == selected, onClick = { onChoose(parent.id) }) {
+                PickRow(parent.name, selected = parent.id == selected, onClick = { onChoose(parent.id) }) {
                     Avatar(parent.name, parent.icon, parent.colorId)
                 }
             }
@@ -321,16 +322,29 @@ private fun ParentPickerSheet(
     }
 }
 
+/**
+ * Una riga a scelta singola con icona e nome, per il pannello della madre e per la finestra di RB-CAT-05.
+ * [start] e [end] sono i margini interni; [rounded] arrotonda l'evidenziazione, dentro una finestra.
+ */
 @Composable
-private fun ParentRow(name: String, selected: Boolean, onClick: () -> Unit, avatar: @Composable () -> Unit) {
+private fun PickRow(
+    name: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    start: Dp = 16.dp,
+    end: Dp = 16.dp,
+    rounded: Boolean = false,
+    avatar: @Composable () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(if (rounded) MaterialTheme.shapes.medium else RectangleShape)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             // La scelta attuale è evidenziata, e il segno di spunta non affida l'informazione al solo colore (RQ-09).
             .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
             .heightIn(min = 52.dp)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(start = start, end = end, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -346,22 +360,10 @@ private fun ParentRow(name: String, selected: Boolean, onClick: () -> Unit, avat
     }
 }
 
-@Composable
-private fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Text(label, style = MaterialTheme.typography.bodyLarge)
-    }
-}
-
-/** RB-CAT-05, punto 3: dice quante transazioni ci sono e fa scegliere dove spostarle. */
+/**
+ * RB-CAT-05, punto 3: dice quante transazioni ci sono e fa scegliere dove spostarle. Le categorie hanno
+ * icona e colore, con le sottocategorie rientrate sotto la madre, come nella scelta della categoria di un movimento.
+ */
 @Composable
 private fun MoveAndDeleteDialog(
     movementCount: Int,
@@ -391,7 +393,17 @@ private fun MoveAndDeleteDialog(
                     Modifier.padding(bottom = 8.dp),
                 )
                 targets.forEach { option ->
-                    ChoiceRow(option.label, selected = option.id == target, onClick = { target = option.id })
+                    val category = option.category
+                    PickRow(
+                        category.name,
+                        selected = category.id == target,
+                        onClick = { target = category.id },
+                        start = if (option.indented) 36.dp else 8.dp,
+                        end = 8.dp,
+                        rounded = true,
+                    ) {
+                        Avatar(category.name, category.icon, category.colorId, size = if (option.indented) 32.dp else 40.dp)
+                    }
                 }
             }
         },

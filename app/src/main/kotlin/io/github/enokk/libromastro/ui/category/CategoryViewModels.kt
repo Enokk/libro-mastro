@@ -35,8 +35,8 @@ class CategoryListViewModel(repository: CategoryRepository) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 
-/** Una categoria su cui spostare le transazioni, con il nome completo (RB-CAT-09). */
-data class MoveTarget(val id: Long, val label: String)
+/** Una categoria su cui spostare le transazioni; [indented] = sottocategoria, mostrata sotto la sua madre. */
+data class MoveTarget(val category: Category, val indented: Boolean)
 
 /**
  * Stato del modulo SCH-CAT-03. [categoryId] null = nuova categoria, del tipo [initialType]
@@ -101,9 +101,8 @@ class CategoryFormViewModel(
     /** RB-CAT-05: le altre categorie dello stesso tipo, su cui spostare le transazioni. */
     val moveTargets: List<MoveTarget>
         get() = categoryTree(all, savedType)
-            .flatMap { listOf(it.main) + it.children }
-            .filter { it.id != categoryId }
-            .map { MoveTarget(it.id, fullName(it, all)) }
+            .flatMap { node -> listOf(MoveTarget(node.main, indented = false)) + node.children.map { MoveTarget(it, indented = true) } }
+            .filter { it.category.id != categoryId }
 
     init {
         viewModelScope.launch {

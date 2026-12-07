@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -198,6 +200,12 @@ class CategoryScreenshotTest {
         compose.onNodeWithText("Cancella").performScrollTo().performClick()
         compose.waitForIdle()
         shot("categoria-sposta-e-cancella-chiaro")
+        // Finché non si sceglie una categoria non si può confermare; il tocco su una riga la sceglie.
+        compose.onNodeWithText("Sposta e cancella").assertIsNotEnabled()
+        compose.onNodeWithText("Spesa").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Sposta e cancella").assertIsEnabled()
+        shot("categoria-sposta-e-cancella-scelta-chiaro")
     }
 
     @Test
