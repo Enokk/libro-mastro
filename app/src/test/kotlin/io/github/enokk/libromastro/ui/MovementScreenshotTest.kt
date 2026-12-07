@@ -35,7 +35,6 @@ import io.github.enokk.libromastro.settings.MainView
 import io.github.enokk.libromastro.settings.Settings
 import io.github.enokk.libromastro.ui.movement.MovementFormScreen
 import io.github.enokk.libromastro.ui.movement.MovementFormViewModel
-import io.github.enokk.libromastro.ui.movement.SuggestionStyle
 import io.github.enokk.libromastro.ui.movement.WalletViewScreen
 import io.github.enokk.libromastro.ui.movement.WalletViewState
 import io.github.enokk.libromastro.ui.movement.WalletViewStatus
@@ -270,30 +269,6 @@ class MovementScreenshotTest {
         compose.onNodeWithContentDescription("Portafoglio: —. Scegli un portafoglio").assertIsDisplayed()
         shot("transazione-errori-chiaro")
     }
-
-    // Tavola di confronto: lo stesso elenco di suggerimenti nei tre aspetti in prova e in quello attuale.
-    private fun suggestionsBoard(style: SuggestionStyle, name: String) {
-        val s = sample()
-        add(9_90, s.bar, s.conto, "Farina e caffè al bar")
-        add(42_00, s.casa, s.conto, "Fabbro")
-        add(23_50, s.spesa, s.conto, "Farina, lievito e uova per la settimana")
-        val viewModel = MovementFormViewModel(movements, wallets, categories, null, s.conto, now)
-        show { MovementFormScreen(viewModel, onClose = {}, suggestionStyle = style) }
-        await { viewModel.loaded }
-        compose.onNodeWithText("Descrizione").performTextInput("fa")
-        await { viewModel.suggestions.size == 4 }
-        compose.waitForIdle()
-        shot(name)
-    }
-
-    @Test fun board_plain_light() = suggestionsBoard(SuggestionStyle.PLAIN, "suggerimenti-adesso-chiaro")
-    @Test fun board_twoLines_light() = suggestionsBoard(SuggestionStyle.TWO_LINES, "suggerimenti-a-chiaro")
-    @Test fun board_detailRight_light() = suggestionsBoard(SuggestionStyle.DETAIL_RIGHT, "suggerimenti-b-chiaro")
-    @Test fun board_avatarOnly_light() = suggestionsBoard(SuggestionStyle.AVATAR_ONLY, "suggerimenti-c-chiaro")
-    @Test @Config(qualifiers = DARK) fun board_plain_dark() = suggestionsBoard(SuggestionStyle.PLAIN, "suggerimenti-adesso-scuro")
-    @Test @Config(qualifiers = DARK) fun board_twoLines_dark() = suggestionsBoard(SuggestionStyle.TWO_LINES, "suggerimenti-a-scuro")
-    @Test @Config(qualifiers = DARK) fun board_detailRight_dark() = suggestionsBoard(SuggestionStyle.DETAIL_RIGHT, "suggerimenti-b-scuro")
-    @Test @Config(qualifiers = DARK) fun board_avatarOnly_dark() = suggestionsBoard(SuggestionStyle.AVATAR_ONLY, "suggerimenti-c-scuro")
 
     @Test
     fun form_suggestions_light() {

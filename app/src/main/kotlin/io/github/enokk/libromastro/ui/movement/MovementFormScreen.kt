@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -90,8 +89,6 @@ fun MovementFormScreen(
     onSaved: (Long) -> Unit = {},
     /** "Nuova categoria" in SCH-CAT-05, con il tipo del movimento in corso. */
     onNewCategory: (CategoryType) -> Unit = {},
-    /** Aspetto dei suggerimenti: in prova su una tavola, finché QB non sceglie. */
-    suggestionStyle: SuggestionStyle = SuggestionStyle.PLAIN,
 ) {
     LaunchedEffect(viewModel.closed) {
         if (viewModel.closed) {
@@ -197,7 +194,6 @@ fun MovementFormScreen(
                                 if (category != null) Avatar(category.name, category.icon, category.colorId, size = size)
                             }
                         },
-                        style = suggestionStyle,
                         onChoose = { index -> viewModel.onSuggestionChosen(viewModel.suggestions[index]) },
                     )
                 }
@@ -206,7 +202,6 @@ fun MovementFormScreen(
                         rows = viewModel.transferSuggestions.map { suggestion ->
                             SuggestionRow(suggestion.description, suggestion.walletsLabel) { size -> TransferAvatar(size) }
                         },
-                        style = suggestionStyle,
                         onChoose = { index -> viewModel.onTransferSuggestionChosen(viewModel.transferSuggestions[index]) },
                     )
                 }
@@ -413,27 +408,15 @@ private fun PickerField(
     }
 }
 
-/** Come si presenta un suggerimento. Le varianti oltre [PLAIN] sono in prova: quelle scartate vanno tolte. */
-enum class SuggestionStyle {
-    /** Com'è nella 0.7.1: "descrizione · categoria" su una riga. */
-    PLAIN,
-
-    /** Cerchio della categoria, descrizione sopra e categoria sotto. */
-    TWO_LINES,
-
-    /** Una riga: descrizione a sinistra, categoria in grigio a destra. */
-    DETAIL_RIGHT,
-
-    /** Una riga: cerchio piccolo della categoria e descrizione; il nome della categoria non è scritto. */
-    AVATAR_ONLY,
-}
-
 /** Un suggerimento da mostrare: la descrizione, la categoria (o i portafogli di un trasferimento) e il suo cerchio. */
 private class SuggestionRow(val description: String, val detail: String?, val avatar: @Composable (Dp) -> Unit)
 
-/** RB-TRX-09, RB-TRF-11: fino a 5 suggerimenti sotto il campo Descrizione. */
+/**
+ * RB-TRX-09, RB-TRF-11: fino a 5 suggerimenti sotto il campo Descrizione. Ognuno ha il cerchio della
+ * categoria (o dei trasferimenti), la descrizione e, sotto, la categoria o i portafogli quando vanno mostrati.
+ */
 @Composable
-private fun Suggestions(rows: List<SuggestionRow>, style: SuggestionStyle, onChoose: (Int) -> Unit) {
+private fun Suggestions(rows: List<SuggestionRow>, onChoose: (Int) -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(12.dp),
@@ -442,57 +425,35 @@ private fun Suggestions(rows: List<SuggestionRow>, style: SuggestionStyle, onCho
         Column {
             rows.forEachIndexed { index, row ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                // Chi usa la lettura dello schermo sente sempre "descrizione · categoria", qualunque sia l'aspetto.
+                // Chi usa la lettura dello schermo sente "descrizione · categoria" in un'unica frase.
                 val spoken = listOfNotNull(row.description, row.detail).joinToString(" · ")
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(role = Role.Button) { onChoose(index) }
                         .heightIn(min = 48.dp)
-                        .padding(horizontal = 16.dp, vertical = if (style == SuggestionStyle.TWO_LINES) 8.dp else 12.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
                         .clearAndSetSemantics { text = AnnotatedString(spoken) },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    when (style) {
-                        SuggestionStyle.PLAIN -> SuggestionText(spoken, Modifier.weight(1f))
-                        SuggestionStyle.TWO_LINES -> {
-                            row.avatar(36.dp)
-                            Column(Modifier.weight(1f)) {
-                                SuggestionText(row.description)
-                                if (row.detail != null) SuggestionDetail(row.detail)
-                            }
-                        }
-                        SuggestionStyle.DETAIL_RIGHT -> {
-                            SuggestionText(row.description, Modifier.weight(1f))
-                            if (row.detail != null) SuggestionDetail(row.detail, Modifier.widthIn(max = 160.dp))
-                        }
-                        SuggestionStyle.AVATAR_ONLY -> {
-                            row.avatar(28.dp)
-                            SuggestionText(row.description, Modifier.weight(1f))
+                    row.avatar(36.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(row.description, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (row.detail != null) {
+                            Text(
+                                row.detail,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
             }
         }
     }
-}
-
-@Composable
-private fun SuggestionText(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
-}
-
-@Composable
-private fun SuggestionDetail(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier,
-    )
 }
 
 /** SCH-CAT-05 — Scelta della categoria per una transazione. */
