@@ -519,7 +519,7 @@ private fun MovementRowItem(movement: MovementItem, style: RowStyle, onClick: ()
         when {
             movement.isTransfer -> TransferAvatar()
             style == RowStyle.TOTAL_BADGE -> AvatarWithWallet(movement)
-            else -> Avatar(movement.categoryName, movement.categoryIcon, movement.categoryColorId)
+            else -> Avatar(movement.categoryOwnName, movement.categoryIcon, movement.categoryColorId)
         }
         Column(Modifier.weight(1f)) {
             Text(
@@ -597,7 +597,7 @@ private fun AvatarWithWallet(movement: MovementItem) {
     val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.4f)
     val badge = 20.dp * scale
     Box(Modifier.size(40.dp)) {
-        Avatar(movement.categoryName, movement.categoryIcon, movement.categoryColorId)
+        Avatar(movement.categoryOwnName, movement.categoryIcon, movement.categoryColorId)
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)

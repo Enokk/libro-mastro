@@ -227,6 +227,8 @@ class MovementRepositoryTest {
         assertEquals(listOf("futuro", "secondo", "primo", "ieri"), list(conto).map { it.description })
         // RB-CAT-09: la sottocategoria è scritta "Madre › Sottocategoria".
         assertEquals("Casa › Bollette", list(conto).last().categoryName)
+        // Le iniziali nel cerchio sono quelle della sola sottocategoria, come nell'elenco delle categorie (RB-WAL-03, RB-CAT-07).
+        assertEquals("Bollette", list(conto).last().categoryOwnName)
 
         repository.save(first, draft(9, casa, conto, description = "primo modificato"), now = clock++)
         assertEquals(listOf("futuro", "secondo", "primo modificato", "ieri"), list(conto).map { it.description })

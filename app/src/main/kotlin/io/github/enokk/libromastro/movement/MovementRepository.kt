@@ -198,6 +198,7 @@ private fun MovementRow.toItem(view: MovementView, today: LocalDate, startDay: I
         description = description,
         date = day,
         categoryName = if (parentName == null) name else "$parentName › $name",
+        categoryOwnName = name,
         categoryIcon = categoryIcon,
         categoryColorId = categoryColor ?: 0,
         otherWalletName = if (!transfer || view !is MovementView.OfWallet) null else if (isOrigin) toName else walletName,

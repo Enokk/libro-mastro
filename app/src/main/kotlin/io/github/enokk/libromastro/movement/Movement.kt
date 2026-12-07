@@ -30,6 +30,8 @@ data class MovementItem(
     val date: LocalDate,
     /** Nome completo della categoria (RB-CAT-09). */
     val categoryName: String,
+    /** Il nome della sola categoria, senza la madre: da questo si ricavano le iniziali (RB-WAL-03, RB-CAT-07). */
+    val categoryOwnName: String,
     val categoryIcon: String?,
     val categoryColorId: Int,
     /** RB-TRF-06: per un trasferimento nella vista Portafoglio, l'altro portafoglio ("A …" se questo è l'origine, "Da …" se è la destinazione). */
