@@ -157,18 +157,6 @@ interface MovementDao {
     @Query("SELECT $MONTH_KEY FROM movements m WHERE m.id = :id")
     suspend fun monthKeyOf(id: Long, today: Long, shift: String): String?
 
-    /** RB-CAT-08: le categorie delle ultime transazioni inserite di un tipo, dalla più recente. */
-    @Query(
-        """
-        SELECT category_id FROM movements
-        WHERE type = :type AND category_id IS NOT NULL
-        GROUP BY category_id
-        ORDER BY MAX(created_at) DESC, MAX(id) DESC
-        LIMIT :limit
-        """,
-    )
-    suspend fun recentCategoryIds(type: MovementType, limit: Int): List<Long>
-
     /*
      * RB-TRX-09: le coppie descrizione · categoria delle transazioni di un tipo, senza ripetizioni
      * (due descrizioni sono uguali solo se scritte in modo identico), dalla più recente per

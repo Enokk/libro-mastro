@@ -117,7 +117,6 @@ class MovementFormViewModel(
 
     private var categories by mutableStateOf<List<Category>>(emptyList())
     private var wallets by mutableStateOf<List<Wallet>>(emptyList())
-    private var recentIds by mutableStateOf<List<Long>>(emptyList())
 
     /** RB-TRX-09: la categoria scelta dal campo Categoria da quando il modulo è aperto. */
     private var manualCategoryId: Long? = null
@@ -150,12 +149,8 @@ class MovementFormViewModel(
     /** §6.3: con un solo portafoglio attivo la voce Trasferimento non è selezionabile. */
     val transferAvailable: Boolean get() = isTransfer || selectableWallets.size >= 2
 
-    /** SCH-CAT-05: "Tutte", solo del tipo scelto come verso (RB-TRX-02). */
+    /** SCH-CAT-05: le categorie del tipo scelto come verso (RB-TRX-02). */
     val categoryTree: List<CategoryNode> get() = categoryTree(categories, categoryType)
-
-    /** SCH-CAT-05: "Usate di recente" (RB-CAT-08), con il nome completo. */
-    val recentCategories: List<Pair<Category, String>>
-        get() = recentIds.mapNotNull { id -> categories.find { it.id == id } }.map { it to fullName(it, categories) }
 
     /** RB-TRX-04. */
     val isFuture: Boolean get() = date.isAfter(today)
@@ -184,7 +179,6 @@ class MovementFormViewModel(
                 accrualDate = movement.accrualDate.takeIf { movement.type == MovementType.REFUND }
                 note = movement.note
             }
-            recentIds = movementRepository.recentCategoryIds(categoryType)
             initial = draft()
             loaded = true
             // Una categoria creata dal modulo ("Nuova categoria") deve comparire subito.
@@ -230,10 +224,6 @@ class MovementFormViewModel(
         fromError = false
         toError = false
         clearSuggestions()
-        if (value != MovementType.TRANSFER && !sameCategories) {
-            val forType = categoryType
-            viewModelScope.launch { recentIds = movementRepository.recentCategoryIds(forType) }
-        }
     }
 
     fun onAmountChange(value: String) {

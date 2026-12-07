@@ -141,8 +141,6 @@
     <string name="transazione_cancella_titolo">Vuoi cancellare questa transazione?</string>
 
     <!-- SCH-CAT-05 Scelta della categoria -->
-    <string name="categorie_usate_di_recente">Usate di recente</string>
-    <string name="categorie_tutte">Tutte</string>
 
     <!-- Trasferimenti (DF §6.3) -->
     <string name="tipo_trasferimento">Trasferimento</string>

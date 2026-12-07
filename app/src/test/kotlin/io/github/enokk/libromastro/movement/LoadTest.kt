@@ -122,7 +122,6 @@ class LoadTest {
         val totalRows = repository.monthMovements(MovementView.Total, today, 1, threeMonths).first()
         // RB-TRX-06: cambiando il giorno d'inizio tutto si ricalcola dalla lettura.
         val shifted = repository.monthSummaries(MovementView.Total, today, 27).first()
-        val recent = repository.recentCategoryIds(CategoryType.EXPENSE)
         val uses = repository.descriptionUses(CategoryType.EXPENSE, null)
         val found = suggestions("negozio 12", uses, categories.categories().first(), null)
         val refundFound = suggestions("negozio 12", repository.refundDescriptionUses(null), categories.categories().first(), null)
@@ -139,7 +138,6 @@ class LoadTest {
         // sommando tutti i mesi, i netti danno comunque la variazione totale del saldo.
         assertEquals(sum, months.sumOf { it.net })
         assertTrue(firstPage.filterNot { it.isRefund }.zipWithNext().all { (a, b) -> !a.date.isBefore(b.date) })
-        assertEquals(5, recent.size)
         assertEquals(5, found.size)
         assertEquals(5, transferFound.size)
         assertEquals(5, refundFound.size)
@@ -147,7 +145,7 @@ class LoadTest {
         println("RQ-05: mesi ${months.size}, righe del mese corrente ${firstPage.size}, righe di tre mesi nel Totale ${totalRows.size}, rimborsi ${deeper.count { it.isRefund }}")
         assertTrue(deeper.any { it.isRefund })
         assertTrue(firstPage.any { it.isTransfer })
-        println("RQ-05: saldo, mesi con i netti, righe dei mesi aperti, usate di recente e suggerimenti su $total movimenti in $millis ms")
+        println("RQ-05: saldo, mesi con i netti, righe dei mesi aperti e suggerimenti su $total movimenti in $millis ms")
         assertTrue("Letture troppo lente: $millis ms", millis < 2_000)
 
         db.close()

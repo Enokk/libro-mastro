@@ -257,30 +257,6 @@ class MovementRepositoryTest {
         assertEquals(6, list(conto).size)
     }
 
-    // RB-CAT-08: ultime uscite inserite su Spesa, Bar, Spesa, Benzina → Spesa, Bar, Benzina (dalla più
-    // recente: Benzina, Spesa, Bar). Conta il momento dell'inserimento, non la data.
-    @Test
-    fun recentCategories_followInsertionOrder_withoutRepetitions() = runTest {
-        val conto = wallet("Conto")
-        val spesa = category("Spesa")
-        val bar = category("Bar")
-        val benzina = category("Benzina")
-        val stipendio = category("Stipendio", CategoryType.INCOME)
-        assertTrue(repository.recentCategoryIds(CategoryType.EXPENSE).isEmpty())
-
-        add(1, spesa, conto)
-        add(1, bar, conto, date = today.plusDays(10))
-        add(1, spesa, conto, date = today.minusDays(30))
-        add(1, benzina, conto, date = today.minusDays(60))
-        add(1, stipendio, conto, MovementType.INCOME)
-        assertEquals(listOf(benzina, spesa, bar), repository.recentCategoryIds(CategoryType.EXPENSE))
-        assertEquals(listOf(stipendio), repository.recentCategoryIds(CategoryType.INCOME))
-
-        // Fino a 5.
-        (1..6).forEach { add(1, category("Altra $it"), conto) }
-        assertEquals(5, repository.recentCategoryIds(CategoryType.EXPENSE).size)
-    }
-
     // RB-TRX-09: coppie senza ripetizioni, dalla più recente, dello stesso verso, esclusa quella in modifica.
     @Test
     fun descriptionUses_arePairsOfTheSameDirection_fromTheMostRecent() = runTest {
@@ -455,7 +431,7 @@ class MovementRepositoryTest {
         assertNull(stored.categoryId)
         assertEquals(contanti, stored.toWalletId)
         // La categoria non risulta più usata.
-        assertTrue(repository.recentCategoryIds(CategoryType.EXPENSE).isEmpty())
+        assertTrue(categories.categories().first().none { it.movementCount > 0 })
 
         // E ritorno: da trasferimento a entrata sui Contanti (RB-TRF-09), come inserita così dall'inizio (RB-TRX-11).
         val stipendio = category("Stipendio", CategoryType.INCOME)
@@ -739,7 +715,7 @@ class MovementRepositoryTest {
     }
 
     // RB-RMB-07: "Bollette" ha 12 uscite e 1 rimborso → le transazioni sono 13 e si spostano tutte;
-    // la categoria è "usata" anche con il solo rimborso; l'elenco "usate di recente" non lo conta (RB-CAT-08).
+    // la categoria è "usata" anche con il solo rimborso.
     @Test
     fun refund_countsAsAMovementOfItsCategory() = runTest {
         val conto = wallet("Conto", balance = 100_00)
@@ -753,7 +729,6 @@ class MovementRepositoryTest {
         val all = categories.categories().first()
         assertEquals(13, all.first { it.id == bollette }.movementCount)
         assertTrue(all.first { it.id == soloRimborso }.typeLocked)
-        assertEquals(listOf(bollette), repository.recentCategoryIds(CategoryType.EXPENSE))
 
         val before = balance(conto)
         assertEquals(DeleteCategoryResult.NEEDS_TARGET, categories.delete(bollette))

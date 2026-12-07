@@ -26,8 +26,6 @@ enum class SaveMovementResult {
 
 data class SavedMovement(val result: SaveMovementResult, val id: Long? = null)
 
-const val RECENT_CATEGORIES_MAX = 5
-
 /** Tutte le operazioni sui movimenti, con le regole RB-TRX, RB-TRF e RB-RMB del documento funzionale. */
 class MovementRepository(private val db: LibroMastroDatabase) {
     private val dao = db.movementDao()
@@ -79,10 +77,6 @@ class MovementRepository(private val db: LibroMastroDatabase) {
     /** RB-WAL-05, RB-TRF-10: basta che uno dei portafogli del movimento sia archiviato. */
     private suspend fun touchesArchivedWallet(entity: MovementEntity): Boolean =
         listOfNotNull(entity.walletId, entity.toWalletId).any { db.walletDao().getById(it)?.archived == true }
-
-    /** RB-CAT-08. I rimborsi non contano: [type] è solo uscita o entrata. */
-    suspend fun recentCategoryIds(type: CategoryType): List<Long> =
-        dao.recentCategoryIds(type.toMovementType(), RECENT_CATEGORIES_MAX)
 
     /** RB-TRX-09: da dove pescano i suggerimenti di una transazione di [type]. */
     suspend fun descriptionUses(type: CategoryType, excludeId: Long?): List<DescriptionUse> =

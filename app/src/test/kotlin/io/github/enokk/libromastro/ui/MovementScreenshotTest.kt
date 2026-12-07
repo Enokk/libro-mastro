@@ -359,19 +359,9 @@ class MovementScreenshotTest {
         assertEquals("Casa › Spesa", viewModel.categoryName)
         assertEquals(listOf("Bar", "Casa", "Salute"), viewModel.categoryTree.map { it.main.name })
         compose.runOnUiThread { viewModel.onTypeChange(MovementType.INCOME) }
-        await { viewModel.recentCategories.map { it.second } == listOf("Stipendio") }
         assertNull(viewModel.categoryId)
         assertEquals(listOf("Stipendio"), viewModel.categoryTree.map { it.main.name })
         assertTrue(viewModel.isDirty)
-    }
-
-    // RB-CAT-08 nel pannello: le ultime inserite, con il nome completo.
-    @Test
-    fun categoryChoice_showsRecentCategoriesWithFullName() {
-        val s = sample()
-        val viewModel = showForm(walletId = s.conto)
-        // Ultime uscite inserite: Bar (Aperitivo), Casa (bolletta), Salute, Bar, Casa › Spesa, Casa.
-        assertEquals(listOf("Bar", "Casa", "Salute", "Casa › Spesa"), viewModel.recentCategories.map { it.second })
     }
 
     // RB-TRX-09: con la principale "Casa" scelta a mano, "ess" porta su "Casa › Spesa"; riscrivendo "aff"

@@ -270,7 +270,6 @@ fun MovementFormScreen(
     if (categorySheetOpen) {
         CategoryPickerSheet(
             type = viewModel.categoryType,
-            recent = viewModel.recentCategories,
             tree = viewModel.categoryTree,
             onChoose = { id ->
                 categorySheetOpen = false
@@ -429,7 +428,6 @@ private fun Suggestions(labels: List<String>, onChoose: (Int) -> Unit) {
 @Composable
 private fun CategoryPickerSheet(
     type: CategoryType,
-    recent: List<Pair<Category, String>>,
     tree: List<CategoryNode>,
     onChoose: (Long) -> Unit,
     onNewCategory: () -> Unit,
@@ -449,19 +447,12 @@ private fun CategoryPickerSheet(
                     )
                 }
             } else {
-                if (recent.isNotEmpty()) {
-                    item { SheetSectionTitle(stringResource(R.string.categorie_usate_di_recente)) }
-                    items(recent, key = { "recente-${it.first.id}" }) { (category, name) ->
-                        CategoryChoiceRow(category, name, indented = false, onClick = { onChoose(category.id) })
-                    }
-                }
-                item { SheetSectionTitle(stringResource(R.string.categorie_tutte)) }
                 tree.forEach { node ->
-                    item(key = "tutte-${node.main.id}") {
-                        CategoryChoiceRow(node.main, node.main.name, indented = false, onClick = { onChoose(node.main.id) })
+                    item(key = node.main.id) {
+                        CategoryChoiceRow(node.main, indented = false, onClick = { onChoose(node.main.id) })
                     }
-                    items(node.children, key = { "tutte-${it.id}" }) { child ->
-                        CategoryChoiceRow(child, child.name, indented = true, onClick = { onChoose(child.id) })
+                    items(node.children, key = { it.id }) { child ->
+                        CategoryChoiceRow(child, indented = true, onClick = { onChoose(child.id) })
                     }
                 }
             }
@@ -489,17 +480,7 @@ private fun CategoryPickerSheet(
 }
 
 @Composable
-private fun SheetSectionTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-    )
-}
-
-@Composable
-private fun CategoryChoiceRow(category: Category, name: String, indented: Boolean, onClick: () -> Unit) {
+private fun CategoryChoiceRow(category: Category, indented: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -510,7 +491,7 @@ private fun CategoryChoiceRow(category: Category, name: String, indented: Boolea
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Avatar(category.name, category.icon, category.colorId, size = if (indented) 32.dp else 40.dp)
-        Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(category.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
