@@ -50,6 +50,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.enokk.libromastro.R
 import io.github.enokk.libromastro.ui.common.Avatar
+import io.github.enokk.libromastro.ui.common.clearTextButton
 import io.github.enokk.libromastro.wallet.SaveWalletResult
 
 private enum class FormDialog { DISCARD, DISCARD_FOR_MOVEMENTS, DELETE, ARCHIVE, ARCHIVE_DIRTY, REACTIVATE_DIRTY }
@@ -118,6 +119,7 @@ fun WalletFormScreen(
                 value = viewModel.name,
                 onValueChange = viewModel::onNameChange,
                 label = { Text(stringResource(R.string.campo_nome)) },
+                trailingIcon = clearTextButton(R.string.campo_nome, viewModel.name.isNotEmpty()) { viewModel.onNameChange("") },
                 isError = viewModel.nameError != null,
                 supportingText = viewModel.nameError?.let { error ->
                     {
@@ -189,6 +191,7 @@ fun WalletFormScreen(
                 value = viewModel.note,
                 onValueChange = viewModel::onNoteChange,
                 label = { Text(stringResource(R.string.campo_nota)) },
+                trailingIcon = clearTextButton(R.string.campo_nota, viewModel.note.isNotEmpty()) { viewModel.onNoteChange("") },
                 minLines = 3,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth(),

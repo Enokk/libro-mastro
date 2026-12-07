@@ -68,6 +68,7 @@ import io.github.enokk.libromastro.data.db.CategoryType
 import io.github.enokk.libromastro.format.formatDate
 import io.github.enokk.libromastro.data.db.MovementType
 import io.github.enokk.libromastro.ui.common.Avatar
+import io.github.enokk.libromastro.ui.common.clearTextButton
 import java.time.LocalDate
 
 private enum class MovementDialog { DISCARD, DELETE, WALLET, FROM, TO, DATE, ACCRUAL }
@@ -172,6 +173,9 @@ fun MovementFormScreen(
                     value = viewModel.description,
                     onValueChange = viewModel::onDescriptionChange,
                     label = { Text(stringResource(R.string.campo_descrizione)) },
+                    trailingIcon = clearTextButton(R.string.campo_descrizione, viewModel.description.isNotEmpty() && !readOnly) {
+                        viewModel.onDescriptionChange("")
+                    },
                     singleLine = true,
                     readOnly = readOnly,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -246,6 +250,7 @@ fun MovementFormScreen(
                 value = viewModel.note,
                 onValueChange = viewModel::onNoteChange,
                 label = { Text(stringResource(R.string.campo_nota)) },
+                trailingIcon = clearTextButton(R.string.campo_nota, viewModel.note.isNotEmpty() && !readOnly) { viewModel.onNoteChange("") },
                 minLines = 2,
                 readOnly = readOnly,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),

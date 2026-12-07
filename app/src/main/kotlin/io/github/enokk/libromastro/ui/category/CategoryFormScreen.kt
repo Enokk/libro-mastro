@@ -54,6 +54,7 @@ import io.github.enokk.libromastro.R
 import io.github.enokk.libromastro.category.SaveCategoryResult
 import io.github.enokk.libromastro.data.db.CategoryType
 import io.github.enokk.libromastro.ui.common.Avatar
+import io.github.enokk.libromastro.ui.common.clearTextButton
 import io.github.enokk.libromastro.ui.wallet.IconColorSheet
 
 private enum class CategoryDialog { DISCARD, DELETE, MOVE_AND_DELETE, PARENT }
@@ -122,6 +123,7 @@ fun CategoryFormScreen(viewModel: CategoryFormViewModel, onClose: () -> Unit, on
                 value = viewModel.name,
                 onValueChange = viewModel::onNameChange,
                 label = { Text(stringResource(R.string.campo_nome)) },
+                trailingIcon = clearTextButton(R.string.campo_nome, viewModel.name.isNotEmpty()) { viewModel.onNameChange("") },
                 isError = viewModel.nameError.isNameError(),
                 supportingText = viewModel.nameError.takeIf { it.isNameError() }?.let { error ->
                     {

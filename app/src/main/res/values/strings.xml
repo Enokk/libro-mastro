@@ -11,6 +11,7 @@
     <string name="scartare_titolo">Scartare le modifiche?</string>
     <string name="scarta">Scarta</string>
     <string name="totale">Totale</string>
+    <string name="svuota_campo">Svuota %1$s</string>
 
     <!-- SCH-WAL-01 Gestione portafogli -->
     <string name="portafogli_titolo">Portafogli</string>
