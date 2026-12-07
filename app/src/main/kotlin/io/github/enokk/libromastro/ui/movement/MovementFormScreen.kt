@@ -96,10 +96,10 @@ fun MovementFormScreen(
 
     var dialog by rememberSaveable { mutableStateOf<MovementDialog?>(null) }
     var categorySheetOpen by rememberSaveable { mutableStateOf(false) }
-    val afterKeyboard = rememberAfterKeyboard()
 
     // RB-NAV-04: indietro con modifiche non salvate chiede conferma; senza, chiude subito.
-    val goBack = { if (viewModel.isDirty) dialog = MovementDialog.DISCARD else onClose() }
+    val afterKeyboard = rememberAfterKeyboard()
+    val goBack = { if (viewModel.isDirty) afterKeyboard { dialog = MovementDialog.DISCARD } else onClose() }
     BackHandler(enabled = viewModel.isDirty) { dialog = MovementDialog.DISCARD }
 
     val readOnly = viewModel.readOnly
@@ -261,7 +261,7 @@ fun MovementFormScreen(
 
             if (!viewModel.isNew && !readOnly) {
                 OutlinedButton(
-                    onClick = { dialog = MovementDialog.DELETE },
+                    onClick = { afterKeyboard { dialog = MovementDialog.DELETE } },
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.cancella)) }

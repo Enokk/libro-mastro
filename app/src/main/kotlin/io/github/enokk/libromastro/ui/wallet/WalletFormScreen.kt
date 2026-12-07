@@ -72,7 +72,7 @@ fun WalletFormScreen(
 
     // RB-NAV-04: indietro con modifiche non salvate chiede conferma; senza, chiude subito.
     val afterKeyboard = rememberAfterKeyboard()
-    val goBack = { if (viewModel.isDirty) dialog = FormDialog.DISCARD else onClose() }
+    val goBack = { if (viewModel.isDirty) afterKeyboard { dialog = FormDialog.DISCARD } else onClose() }
     BackHandler(enabled = viewModel.isDirty) { dialog = FormDialog.DISCARD }
 
     Scaffold(
@@ -204,24 +204,24 @@ fun WalletFormScreen(
                 viewModel.isNew -> Unit
                 viewModel.archived -> {
                     OutlinedButton(
-                        onClick = { if (viewModel.isDirty) dialog = FormDialog.REACTIVATE_DIRTY else viewModel.reactivate(false) },
+                        onClick = { if (viewModel.isDirty) afterKeyboard { dialog = FormDialog.REACTIVATE_DIRTY } else viewModel.reactivate(false) },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(R.string.riattiva)) }
                     // Con modifiche non salvate chiede di scartarle, come Indietro.
                     OutlinedButton(
                         onClick = {
-                            if (viewModel.isDirty) dialog = FormDialog.DISCARD_FOR_MOVEMENTS
+                            if (viewModel.isDirty) afterKeyboard { dialog = FormDialog.DISCARD_FOR_MOVEMENTS }
                             else viewModel.id?.let(onOpenMovements)
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(R.string.vedi_movimenti)) }
                 }
                 viewModel.hasMovements -> OutlinedButton(
-                    onClick = { dialog = if (viewModel.isDirty) FormDialog.ARCHIVE_DIRTY else FormDialog.ARCHIVE },
+                    onClick = { afterKeyboard { dialog = if (viewModel.isDirty) FormDialog.ARCHIVE_DIRTY else FormDialog.ARCHIVE } },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.archivia)) }
                 else -> OutlinedButton(
-                    onClick = { dialog = FormDialog.DELETE },
+                    onClick = { afterKeyboard { dialog = FormDialog.DELETE } },
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.cancella)) }

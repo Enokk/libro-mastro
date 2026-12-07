@@ -357,10 +357,13 @@ private fun headerIndex(months: List<MonthSection>, target: Int, hasBanner: Bool
     return index
 }
 
-/** Un mese aperto mostra le sue righe oppure, se è vuoto, una riga di testo. */
+/**
+ * Un mese aperto mostra le sue righe oppure, se è vuoto, una riga di testo. Appena aperto, finché le
+ * righe non sono state lette, non mostra nulla: non è vuoto, e la scritta comparirebbe per un attimo.
+ */
 private fun bodySize(month: MonthSection): Int = when {
     !month.open -> 0
-    month.movements.isEmpty() -> 1
+    month.empty -> 1
     else -> month.movements.size
 }
 
@@ -419,7 +422,7 @@ private fun MonthList(
             stickyHeader(key = "mese-${month.start}", contentType = "mese") {
                 MonthHeader(month, onClick = { onToggleMonth(month.start) })
             }
-            if (month.open && month.movements.isEmpty()) {
+            if (month.open && month.empty) {
                 item(key = "vuoto-${month.start}", contentType = "vuoto") {
                     Text(
                         // Vista senza alcun movimento, oppure solo il mese corrente vuoto.

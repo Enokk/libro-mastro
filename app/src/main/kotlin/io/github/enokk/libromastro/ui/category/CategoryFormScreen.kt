@@ -87,7 +87,7 @@ fun CategoryFormScreen(viewModel: CategoryFormViewModel, onClose: () -> Unit, on
 
     // RB-NAV-04: indietro con modifiche non salvate chiede conferma; senza, chiude subito.
     val afterKeyboard = rememberAfterKeyboard()
-    val goBack = { if (viewModel.isDirty) dialog = CategoryDialog.DISCARD else onClose() }
+    val goBack = { if (viewModel.isDirty) afterKeyboard { dialog = CategoryDialog.DISCARD } else onClose() }
     BackHandler(enabled = viewModel.isDirty) { dialog = CategoryDialog.DISCARD }
 
     Scaffold(
@@ -213,7 +213,9 @@ fun CategoryFormScreen(viewModel: CategoryFormViewModel, onClose: () -> Unit, on
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedButton(
                         onClick = {
-                            dialog = if (viewModel.movementCount > 0) CategoryDialog.MOVE_AND_DELETE else CategoryDialog.DELETE
+                            afterKeyboard {
+                                dialog = if (viewModel.movementCount > 0) CategoryDialog.MOVE_AND_DELETE else CategoryDialog.DELETE
+                            }
                         },
                         enabled = viewModel.childCount == 0,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
